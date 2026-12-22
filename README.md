@@ -42,7 +42,7 @@ Eine Web-App kann selbst keine Nachrichten verschicken, das übernimmt ein klein
 
 1. Bei Cloudflare unter **Workers** einen neuen Worker anlegen („Hello World“) und den Code durch `worker/push-worker.js` ersetzen.
 2. Die Adresse des Workers öffnen und den angezeigten Schlüssel als **Secret** `VAPID_KEY` in den Einstellungen des Workers speichern.
-3. Die Adresse in `js/push-config.js` eintragen.
+3. Die Adresse in `js/push-config.js` und in `index.html` (Zeile `Content-Security-Policy`, `connect-src`) eintragen.
 
 Läuft die App unter einer anderen Adresse, müssen `APP` und `CONTACT` im Worker angepasst werden. Wird `VAPID_KEY` später ersetzt, meldet sich jedes Gerät beim nächsten Öffnen neu an.
 
