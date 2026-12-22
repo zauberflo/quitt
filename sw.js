@@ -1,6 +1,6 @@
 // Netz zuerst, Cache als Rückfall: online immer aktuell, offline trotzdem nutzbar.
-const CACHE = 'quitt-8';
-const SHELL = ['./', 'css/style.css', 'js/app.js', 'js/logic.js', 'js/store.js', 'js/icons.js', 'js/room.js', 'js/csv.js', 'js/lock.js', 'js/sync.js',
+const CACHE = 'quitt-9';
+const SHELL = ['./', 'css/style.css', 'js/app.js', 'js/logic.js', 'js/store.js', 'js/icons.js', 'js/room.js', 'js/csv.js', 'js/push.js', 'js/push-config.js', 'js/lock.js', 'js/sync.js',
   'js/firebase-config.js', 'js/vendor/firebase.js',
   'fonts/bricolage.woff2', 'fonts/instrument.woff2', 'icons/icon.svg', 'icons/icon-192.png', 'manifest.webmanifest'];
 
@@ -11,6 +11,22 @@ self.addEventListener('activate', (e) => {
   e.waitUntil(caches.keys()
     .then((keys) => Promise.all(keys.filter((k) => k.startsWith('quitt-') && k !== CACHE).map((k) => caches.delete(k))))
     .then(() => self.clients.claim()));
+});
+self.addEventListener('push', (e) => {
+  let note = {};
+  try { note = e.data.json(); } catch { /* trotzdem etwas anzeigen, das verlangen die Browser */ }
+  e.waitUntil(self.registration.showNotification(note.title || 'Quitt', {
+    body: note.body || 'Es gibt etwas Neues.', icon: 'icons/icon-192.png', lang: 'de', data: { gid: note.gid ?? '' },
+  }));
+});
+self.addEventListener('notificationclick', (e) => {
+  e.notification.close();
+  const { gid } = e.notification.data ?? {};
+  e.waitUntil((async () => {
+    const [win] = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    if (win) { await win.focus(); win.postMessage({ open: gid }); return; }
+    await self.clients.openWindow(gid ? `./#zeige=${gid}` : './');
+  })());
 });
 self.addEventListener('fetch', (e) => {
   if (e.request.method !== 'GET' || new URL(e.request.url).origin !== location.origin) return;

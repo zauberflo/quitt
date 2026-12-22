@@ -12,6 +12,7 @@ Gemeinsame Ausgaben fair teilen: für WG, Urlaub oder den Abend zu viert. Ohne K
 - Suche nach Titel, Person, Kategorie, Betrag und Monat
 - Eingabezeitraum je Gruppe, etwa für die Dauer eines Urlaubs. Er verhindert Versehen, ändern kann ihn jeder in der Gruppe.
 - Auswertung nach Kategorie und Person
+- Neue Einträge der anderen sind markiert, auf Wunsch mit Benachrichtigung
 - Hell und dunkel, Handy und Desktop, offline nutzbar und als App installierbar
 
 ## Veröffentlichen
@@ -34,6 +35,18 @@ Einmalig, kostenlos im Spark-Tarif und ohne Zahlungsdaten:
 4. In den Projekteinstellungen unter **Meine Apps** eine Web-App registrieren (ohne Hosting) und `apiKey`, `projectId` und `appId` in `js/firebase-config.js` eintragen.
 
 Eine Anmeldung (Firebase Authentication) ist nicht nötig. Die Werte aus Schritt 4 sind keine Geheimnisse; GitHub meldet den `apiKey` eventuell trotzdem als Fund.
+
+## Benachrichtigungen einrichten (optional)
+
+Eine Web-App kann selbst keine Nachrichten verschicken, das übernimmt ein kleiner Cloudflare Worker. Er speichert nichts und sieht nur Empfängeradressen und verschlüsselte Texte. Fällt er aus, läuft alles andere weiter.
+
+1. Bei Cloudflare unter **Workers** einen neuen Worker anlegen („Hello World“) und den Code durch `worker/push-worker.js` ersetzen.
+2. Die Adresse des Workers öffnen und den angezeigten Schlüssel als **Secret** `VAPID_KEY` in den Einstellungen des Workers speichern.
+3. Die Adresse in `js/push-config.js` eintragen.
+
+Läuft die App unter einer anderen Adresse, müssen `APP` und `CONTACT` im Worker angepasst werden. Wird `VAPID_KEY` später ersetzt, meldet sich jedes Gerät beim nächsten Öffnen neu an.
+
+Der Worker nutzt nur Web-Standards und lässt sich auch bei anderen Anbietern betreiben. Eingeschaltet werden die Nachrichten je Gruppe und Gerät über das Zahnrad der Gruppe, am iPhone nur in der App auf dem Home-Bildschirm.
 
 ## Gemeinsam nutzen
 
@@ -72,6 +85,7 @@ npm test    # Tests der Rechenlogik (Node 22)
 | `js/store.js` | Speichern im Browser |
 | `js/room.js` | Verschlüsselung für den Abgleich |
 | `js/sync.js` | Live-Abgleich über Firestore |
+| `js/push.js`, `worker/` | Benachrichtigungen |
 | `js/csv.js` | CSV-Import und -Export |
 | `js/lock.js` | Optionale PIN |
 | `js/app.js` | Oberfläche |

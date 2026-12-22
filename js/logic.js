@@ -109,6 +109,13 @@ export function periodState(g, today) {
   return p?.to && today > p.to ? 'over' : 'open';
 }
 
+/**
+ * Geräte, die eine Nachricht bekommen. `room` hängt am Einladungslink: Nach
+ * „Zugang erneuern“ zählen nur Geräte, die den neuen Link geöffnet haben.
+ */
+export const pushTargets = (g, room, { device, me }) => (g.extras ?? []).filter((x) => x.type === 'push' && !x.deleted
+  && x.room === room && x.id !== `push${device}` && x.member !== me);
+
 /* ---------- Suche ---------- */
 
 const fold = (s) => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
@@ -217,6 +224,9 @@ export function mergeGroups(a, b) {
 const ID = /^[a-z0-9]{4,24}$/;
 const str = (v, max) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
 const time = (v) => (Number.isFinite(v) && v > 0 ? Math.min(v, Date.now() + 864e5) : 0);
+const PUSH_HOST = /^https:\/\/(fcm\.googleapis\.com|updates\.push\.services\.mozilla\.com|([a-z0-9-]+\.)*push\.apple\.com|([a-z0-9-]+\.)*notify\.windows\.com)\//;
+const isPush = (x) => /^push[a-z0-9]{10}$/.test(x.id) && ID.test(x.member) && typeof x.endpoint === 'string' && x.endpoint.length < 1500
+  && PUSH_HOST.test(x.endpoint) && /^[\w-]{87}$/.test(x.p256dh) && /^[\w-]{22}$/.test(x.auth) && /^[0-9a-f]{16}$/.test(x.room);
 const cents = (v) => Number.isInteger(v) && v > 0 && v <= MAX_CENTS;
 const isDate = (v) => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(v));
 
@@ -240,10 +250,13 @@ export function sanitizeGroup(raw) {
       });
     } else if (x?.type === 'period' && x.id === 'period') {
       extras.push({ id: 'period', type: 'period', from: isDate(x.from) ? x.from : '', to: isDate(x.to) ? x.to : '', updatedAt: time(x.updatedAt), ...flag(x) });
+    } else if (x?.type === 'push' && isPush(x)) {
+      const { id, member, endpoint, p256dh, auth, room } = x;
+      extras.push({ id, type: 'push', member, endpoint, p256dh, auth, room, updatedAt: time(x.updatedAt), ...flag(x) });
     }
   }
   for (const e of raw.entries) {
-    if (e?.type === 'category' || e?.type === 'period') continue;
+    if (['category', 'period', 'push'].includes(e?.type)) continue;
     if (!e || !ID.test(e.id) || !cents(e.amount) || !known.has(e.paidBy) || !isDate(e.date)) continue;
     const base = { id: e.id, amount: e.amount, paidBy: e.paidBy, date: e.date, updatedAt: time(e.updatedAt), ...flag(e) };
     if (e.type === 'payment') {

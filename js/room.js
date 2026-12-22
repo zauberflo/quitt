@@ -8,6 +8,12 @@ export const isSecret = (s) => typeof s === 'string' && /^[A-Za-z0-9_-]{22}$/.te
 export const newSecret = () =>
   btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(16)))).replace(/\+/g, '-').replace(/\//g, '_').slice(0, 22);
 
+/** Kurzes Kennzeichen des Links, um Geräte einem Raum zuzuordnen. */
+export async function roomTag(secret) {
+  const d = await crypto.subtle.digest('SHA-256', enc.encode(`quitt:push:${secret}`));
+  return Array.from(new Uint8Array(d).slice(0, 8), (b) => b.toString(16).padStart(2, '0')).join('');
+}
+
 export async function openRoom(secret) {
   const digest = (label) => crypto.subtle.digest('SHA-256', enc.encode(`quitt:${label}:${secret}`));
   const room = Array.from(new Uint8Array(await digest('room')), (b) => b.toString(16).padStart(2, '0')).join('');

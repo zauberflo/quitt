@@ -1,7 +1,8 @@
 import * as L from './logic.js';
 import { ICONS } from './icons.js';
 import * as sync from './sync.js';
-import { isSecret, newSecret } from './room.js';
+import * as push from './push.js';
+import { isSecret, newSecret, roomTag } from './room.js';
 import * as csv from './csv.js';
 import * as lock from './lock.js';
 import { state, sample, load, save, wipe, absorb, upsert, onExternalChange } from './store.js';
@@ -88,19 +89,26 @@ function commit() {
 function syncAll() {
   if (!sync.enabled) return;
   for (const [id, secret] of Object.entries(state.cloud)) if (state.groups[id]) { sync.connect(id, secret); sync.push(id); }
+  notifyOthers();
 }
 const LIVE = { live: 'Live', offline: 'Offline', error: 'Kein Abgleich', renewed: 'Neuer Link nötig' };
 const liveText = (gid) => (sync.enabled && state.cloud[gid] ? LIVE[sync.status(gid)] ?? LIVE.offline : '');
 sync.init({
   getGroup: (id) => state.groups[id],
   onRemote(g) {
-    const before = L.stable(state.groups[g.id] ?? null);
+    const old = state.groups[g.id], before = L.stable(old ?? null);
+    const known = new Set(old?.entries.map((e) => e.id));
     absorb(g);
+    if (old) {
+      const added = L.liveEntries(state.groups[g.id]).filter((e) => !known.has(e.id)).map((e) => e.id);
+      if (added.length) state.fresh[g.id] = [...(state.fresh[g.id] ?? []), ...added];
+    }
     if (L.stable(state.groups[g.id]) === before) return;
     try { save(); } catch { /* wird beim nächsten eigenen Eintrag gemeldet */ }
     render();
   },
   onStatus(id) {
+    if (sync.status(id) === 'live') { quietly(refreshPush(id)); notifyOthers(); }
     const el = $('#live');
     if (el && route().g?.id === id) { el.textContent = liveText(id); el.className = sync.status(id); }
     if (sync.status(id) === 'renewed') toast(`Der Zugang zu „${state.groups[id]?.name}“ wurde erneuert. Lass dir den neuen Link schicken.`);
@@ -125,11 +133,19 @@ function balanceWords(g, net) {
     : { cls: 'minus', text: 'Du schuldest', amount: money(-v, g.currency) };
 }
 
+const freshCount = (g) => (state.fresh[g.id] ?? []).filter((id) => g.entries.some((e) => e.id === id && !e.deleted)).length;
+function clearFresh(gid) {
+  if (!state.fresh[gid]) return;
+  delete state.fresh[gid];
+  try { save(); } catch { /* unwichtig */ }
+}
+
 function groupCard(g, current) {
+  const fresh = freshCount(g);
   const b = balanceWords(g, L.balances(g));
   const ms = L.membersOf(g);
   return html`<a class="card t-${g.theme}" href="#/g/${g.id}" ${current?.id === g.id && new Safe('aria-current="page"')}>
-    <span class="card-name">${g.name}</span>
+    <span class="card-name">${g.name}</span>${fresh > 0 && html`<span class="news">${fresh} neu</span>`}
     <span class="avs">${ms.slice(0, 5).map((m) => avatar(g, m.id))}${ms.length > 5 && html`<span class="more">+${ms.length - 5}</span>`}</span>
     <span class="card-bal ${b.cls}">${b.text}${b.amount && html` <b>${b.amount}</b>`}</span>
   </a>`;
@@ -172,6 +188,8 @@ function entryList(g) {
   const list = found.sort((a, b) => (a.date === b.date ? b.updatedAt - a.updatedAt : a.date < b.date ? 1 : -1));
   if (!list.length) return html`<div class="empty small"><h2>Nichts gefunden</h2><p>Such nach Titel, Person, Kategorie, Betrag oder Monat.</p></div>`;
   const spent = list.filter((e) => e.type === 'expense');
+  const fresh = new Set(state.fresh[g.id]);
+  const mark = (e) => fresh.has(e.id) && html`<span class="dot">Neu</span>`;
   const me = state.me[g.id];
   const months = Map.groupBy ? Map.groupBy(list, (e) => e.date.slice(0, 7)) : list.reduce((m, e) => {
     const k = e.date.slice(0, 7); return m.set(k, [...(m.get(k) ?? []), e]);
@@ -181,13 +199,13 @@ function entryList(g) {
     const date = html`<span class="date"><b>${d.day}</b>${d.mon}</span>`;
     if (e.type === 'payment') {
       return html`<li><button class="entry pay" data-do="edit-entry" data-id="${e.id}">${date}<span class="cat">${icon('handshake')}</span>
-        <span class="what"><b>${who(g, e.paidBy)} → ${isMe(g, e.to) ? 'dich' : nameOf(g, e.to)}</b><small>Rückzahlung</small></span>
+        <span class="what"><b>${who(g, e.paidBy)} → ${isMe(g, e.to) ? 'dich' : nameOf(g, e.to)}</b><small>${mark(e)}Rückzahlung</small></span>
         <span class="amt"><b>${money(e.amount, g.currency)}</b></span></button></li>`;
     }
     const mine = L.sharesOf(e)[me] ?? 0;
     const diff = e.paidBy === me ? e.amount - mine : -mine;
     return html`<li><button class="entry" data-do="edit-entry" data-id="${e.id}">${date}<span class="cat">${icon(L.categoryInfo(g, e.category).icon)}</span>
-      <span class="what"><b>${e.title}</b><small>${isMe(g, e.paidBy) ? 'Du hast' : `${nameOf(g, e.paidBy)} hat`} bezahlt</small></span>
+      <span class="what"><b>${e.title}</b><small>${mark(e)}${isMe(g, e.paidBy) ? 'Du hast' : `${nameOf(g, e.paidBy)} hat`} bezahlt</small></span>
       <span class="amt"><b>${money(e.amount, g.currency)}</b><small class="${diff > 0 ? 'plus' : diff < 0 ? 'minus' : ''}">${diff ? `${diff > 0 ? '+' : '−'}${money(Math.abs(diff), g.currency)}` : 'ohne dich'}</small></span></button></li>`;
   };
   return html`${query.trim() && html`<p class="hint hits">${list.length === 1 ? '1 Treffer' : `${list.length} Treffer`}${spent.length > 0 && `, Ausgaben zusammen ${money(spent.reduce((s, e) => s + e.amount, 0), g.currency)}`}</p>`}${[...months.values()].map((es) => html`<section class="month"><h2>${monthName(es[0].date)}</h2><ul>${es.map(row)}</ul></section>`)}`;
@@ -265,7 +283,7 @@ function render() {
     delete state.groups[sample.id]; delete state.me[sample.id];
     sample.id = null;
   }
-  if ((g?.id ?? '') !== lastView) query = '';
+  if ((g?.id ?? '') !== lastView) { query = ''; clearFresh(lastView); }
   const typing = document.activeElement?.id === 'search' ? $('#search').selectionStart : null;
   $('#side').innerHTML = renderSide(g);
   $('#main').innerHTML = g ? renderGroup(g, tab)
@@ -354,6 +372,7 @@ function expenseSheet(g, entry) {
       id: draft.id, type: 'expense', title, amount, paidBy: f.paidBy.value, date: f.date.value,
       category: f.category.value, mode: draft.mode, parts: draft.parts,
     });
+    if (!entry) announce(g, { entry: draft.id });
     commit();
     if (!entry) toast('Ausgabe eingetragen');
   });
@@ -459,7 +478,9 @@ function paymentSheet(g, p, entry) {
     if (!amount) { f.amount.focus(); return 'Bitte gib einen Betrag ein, zum Beispiel 12,50.'; }
     if (f.from.value === f.to.value) return 'Von und An müssen verschiedene Personen sein.';
     if (!f.date.value) return 'Bitte wähle ein Datum.';
-    upsert(g.entries, { id: entry?.id ?? L.uid(), type: 'payment', amount, paidBy: f.from.value, to: f.to.value, date: f.date.value });
+    const id = entry?.id ?? L.uid();
+    if (!entry) announce(g, { entry: id });
+    upsert(g.entries, { id, type: 'payment', amount, paidBy: f.from.value, to: f.to.value, date: f.date.value });
     commit();
     toast('Rückzahlung eingetragen');
   });
@@ -482,6 +503,7 @@ function groupSheet(g) {
       <p class="hint">Ausgaben lassen sich nur an diesen Tagen eintragen und ändern, Rückzahlungen immer. Leer heißt unbegrenzt.</p></fieldset>
     ${errorBox}
     <div class="actions">${g && html`<button type="button" class="btn danger" data-do="remove-group">${icon('trash-2')}Entfernen</button>`}<button class="btn primary">${g ? 'Speichern' : 'Gruppe anlegen'}</button></div>
+    ${g && push.enabled && html`<button type="button" class="btn" data-do="notify">${icon('bell')}Benachrichtigungen</button>`}
     ${g && html`<button type="button" class="btn" data-do="categories">${icon('tag')}Kategorien bearbeiten</button>`}
     ${g && html`<button type="button" class="btn quiet" data-do="export-csv">${icon('download')}Als Tabelle exportieren (CSV)</button>`}`,
   (f) => {
@@ -720,6 +742,88 @@ function adopt(g, secret) {
   (f) => { finish(new FormData(f).get('me')); });
 }
 
+/* ---------- Benachrichtigungen ---------- */
+
+const myPush = (g) => g.extras.find((x) => x.id === `push${push.deviceId()}` && !x.deleted);
+/** Merkt eine Nachricht vor. Verschickt wird sie, sobald die Gruppe verbunden ist. */
+const announce = (g, note) => { if (state.cloud[g.id]) push.enqueue({ gid: g.id, ...note }); };
+
+function notifyOthers() {
+  push.flush(async ({ gid, entry, count }) => {
+    const g = state.groups[gid], secret = state.cloud[gid];
+    if (!g || !secret) return true;
+    if (sync.status(gid) !== 'live') return false;
+    const e = entry && L.liveEntries(g).find((x) => x.id === entry);
+    if (entry && !e) return true; // inzwischen gelöscht
+    const me = state.me[gid], author = me ? nameOf(g, me) : 'Jemand';
+    const say = (to) => {
+      if (count) return `${author} hat ${count} Buchungen importiert.`;
+      if (e.type === 'payment') return `${author}: Rückzahlung ${nameOf(g, e.paidBy)} an ${nameOf(g, e.to)}, ${money(e.amount, g.currency)}`;
+      const share = L.sharesOf(e)[to.member];
+      return `${author}: ${e.title}, ${money(e.amount, g.currency)}${share ? `. Dein Anteil: ${money(share, g.currency)}` : ''}`;
+    };
+    const targets = L.pushTargets(g, await roomTag(secret), { device: push.deviceId(), me });
+    const gone = await push.send(targets.map((to) => ({ to, payload: { gid, title: g.name, body: say(to) } })));
+    for (const x of gone) upsert(g.extras, { ...x, deleted: true });
+    if (gone.length) { save(); sync.push(gid); }
+    return true;
+  });
+}
+
+/** Hält die eigene Empfangsadresse aktuell, auch nach „Zugang erneuern“. */
+async function refreshPush(gid, turnOn = false) {
+  const g = state.groups[gid], secret = state.cloud[gid];
+  if (!push.enabled || !push.supported() || !g || !secret || Notification.permission !== 'granted') return;
+  const old = myPush(g);
+  if (!old && !turnOn) return;
+  const rec = { id: `push${push.deviceId()}`, type: 'push', member: state.me[gid] ?? g.members[0].id, ...await push.subscribe(), room: await roomTag(secret) };
+  if (old && Object.keys(rec).every((k) => old[k] === rec[k])) return;
+  upsert(g.extras, rec);
+  commit();
+}
+const quietly = (p) => p.catch((e) => console.warn(e));
+
+function notifySheet(g) {
+  const back = html`<button type="button" class="btn quiet" data-do="edit-group">Zurück</button>`;
+  const apple = /iPhone|iPad/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const home = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+  let why = '';
+  if (!state.cloud[g.id]) why = 'Benachrichtigungen gibt es, sobald ihr die Gruppe gemeinsam nutzt. Erstelle dafür zuerst über das Teilen-Symbol einen Einladungslink.';
+  else if (apple && !home) why = 'Am iPhone und iPad klappt das nur in der App auf dem Home-Bildschirm. Tippe in Safari auf „Teilen“, dann auf „Zum Home-Bildschirm“, und öffne Quitt von dort. Die Gruppe holst du dir in der App über „Einladungslink einfügen“.';
+  else if (!push.supported()) why = 'Dieser Browser kann keine Benachrichtigungen empfangen.';
+  else if (Notification.permission === 'denied') why = 'Benachrichtigungen sind für Quitt blockiert. Erlaube sie in den Einstellungen deines Geräts oder Browsers und komm dann wieder hierher.';
+  if (why) { openSheet('Benachrichtigungen', html`<p>${why}</p>${back}`); return; }
+  const on = !!myPush(g) && Notification.permission === 'granted';
+  openSheet('Benachrichtigungen', html`
+    <p>${on ? `Auf diesem Gerät sind sie für „${g.name}“ eingeschaltet.` : `Du bekommst eine Nachricht, wenn jemand anderes in „${g.name}“ etwas einträgt.`}</p>
+    <p class="hint">Titel und Betrag können auf dem Sperrbildschirm erscheinen, auch wenn du eine PIN eingerichtet hast.</p>${errorBox}
+    <div class="actions">${on ? html`<button type="button" class="btn" id="push-off">Ausschalten</button><button type="button" class="btn primary" id="push-test">Testnachricht</button>` : html`<button type="button" class="btn primary" id="push-on">${icon('bell')}Einschalten</button>`}</div>${back}`);
+  quietly(push.serverKey());
+  if (!on) {
+    $('#push-on').onclick = async (ev) => {
+      const btn = ev.currentTarget;
+      btn.disabled = true;
+      try {
+        if (await Notification.requestPermission() !== 'granted') { notifySheet(g); return; }
+        await refreshPush(g.id, true);
+        notifySheet(g);
+      } catch (e) {
+        console.error(e);
+        if (btn.isConnected) { btn.disabled = false; showError('Das Einschalten hat nicht geklappt. Prüfe deine Verbindung und versuch es noch einmal.'); }
+      }
+    };
+    return;
+  }
+  $('#push-off').onclick = () => { upsert(g.extras, { ...myPush(g), deleted: true }); commit(); notifySheet(g); };
+  $('#push-test').onclick = async () => {
+    try {
+      const gone = await push.send([{ to: myPush(g), payload: { gid: g.id, title: g.name, body: 'So sieht eine Nachricht von Quitt aus.' } }]);
+      if (gone.length) showError('Dieses Gerät ist nicht mehr angemeldet. Schalte die Benachrichtigungen aus und wieder ein.');
+      else toast('Testnachricht verschickt');
+    } catch (e) { console.error(e); showError('Der Benachrichtigungsdienst ist gerade nicht erreichbar.'); }
+  };
+}
+
 /* ---------- PIN ---------- */
 
 const lockBox = $('#lock');
@@ -745,7 +849,7 @@ function showLock() {
     lockBox.innerHTML = '';
     if (!started) start();
   };
-  $('#forgot').onclick = (e) => {
+  $('#forgot').onclick = async (e) => {
     if (!sure) {
       sure = true;
       err.textContent = 'Ohne PIN hilft nur, alle Quitt-Daten auf diesem Gerät zu löschen. Live geteilte Gruppen holst du dir danach über ihren Einladungslink zurück, alles andere ist weg.';
@@ -753,6 +857,7 @@ function showLock() {
       e.currentTarget.classList.add('danger');
       return;
     }
+    await push.unsubscribe();
     wipe(); lock.clearPin();
     location.reload();
   };
@@ -764,7 +869,7 @@ lockBox.addEventListener('keydown', (e) => { if (e.key === 'Escape') e.preventDe
 lockBox.addEventListener('close', () => { if (locked) lockBox.showModal(); });
 let hiddenAt = 0;
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden) hiddenAt = Date.now();
+  if (document.hidden) { hiddenAt = Date.now(); clearFresh(route().g?.id); }
   else if (!locked && lock.hasPin() && hiddenAt && Date.now() - hiddenAt > 60000) showLock();
 });
 
@@ -936,6 +1041,7 @@ function importSheet(file) {
       if (!isOpen(target)) return `${periodText(target)}. Passe zuerst den Zeitraum der Gruppe an.`;
       const p = csv.plan(people, sets[0], target);
       absorb(L.sanitizeGroup({ ...target, members: [...target.members, ...p.members.map((m) => ({ ...m, updatedAt: Date.now() }))], entries: [...target.entries, ...p.entries] }));
+      if (p.entries.length) announce(target, p.entries.length === 1 ? { entry: p.entries[0].id } : { count: p.entries.length });
       commit();
       location.hash = `#/g/${target.id}`;
       toast(p.entries.length ? `${p.entries.length === 1 ? '1 neue Buchung' : `${p.entries.length} neue Buchungen`} ergänzt` : 'Nichts Neues in dieser Datei');
@@ -1012,6 +1118,7 @@ const actions = {
   'edit-group': (g) => groupSheet(g),
   categories: categoriesSheet,
   'edit-category': (g, d) => categorySheet(g, d.key),
+  notify: notifySheet,
   share: shareSheet,
   expense: (g) => expenseSheet(g),
   settle: (g, d) => paymentSheet(g, { from: d.from, to: d.to, amount: Number(d.amount) || 0 }),
@@ -1032,8 +1139,10 @@ const actions = {
   'remove-group': (g) => {
     if (g.id === sample.id) { sheet.close(); actions.home(); return; }
     const me = state.me[g.id], secret = state.cloud[g.id];
+    const sub = secret && myPush(g);
+    if (sub) { upsert(g.extras, { ...sub, deleted: true }); quietly(sync.push(g.id)); }
     sync.disconnect(g.id);
-    delete state.groups[g.id]; delete state.me[g.id]; delete state.cloud[g.id];
+    delete state.groups[g.id]; delete state.me[g.id]; delete state.cloud[g.id]; delete state.fresh[g.id];
     sheet.close(); location.hash = '#/'; commit();
     toast('Gruppe von diesem Gerät entfernt', 'Rückgängig', () => {
       state.groups[g.id] = g; if (me) state.me[g.id] = me;
@@ -1065,6 +1174,10 @@ function start() {
   load();
   // Immer auf der Startseite beginnen, außer jemand öffnet einen Einladungslink.
   if (location.hash.startsWith('#/g/')) history.replaceState(null, '', '#/');
+  // Antippen einer Benachrichtigung öffnet die Gruppe.
+  const [, tapped] = location.hash.match(/^#zeige=([a-z0-9]+)$/) ?? [];
+  if (tapped) history.replaceState(null, '', `#/g/${tapped}`);
+  navigator.serviceWorker?.addEventListener('message', (e) => { if (Object.hasOwn(state.groups, e.data?.open ?? '')) { location.hash = `#/g/${e.data.open}`; } });
   onRoute();
   syncAll();
   navigator.storage?.persist?.();
