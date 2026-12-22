@@ -126,11 +126,15 @@ export function categoryTotals(g) {
 
 /* ---------- Zusammenführen ---------- */
 
+/** JSON mit fester Schlüsselreihenfolge, damit gleiche Inhalte gleich aussehen. */
+export const stable = (v) => JSON.stringify(v, (_, x) =>
+  (x && typeof x === 'object' && !Array.isArray(x) ? Object.fromEntries(Object.entries(x).sort(([a], [b]) => (a < b ? -1 : 1))) : x));
+
 // Der jüngere Stand gewinnt; bei Gleichstand entscheidet der Inhalt, damit
 // beide Geräte unabhängig von der Reihenfolge beim selben Ergebnis landen.
-const newer = (a, b) => {
+export const newer = (a, b) => {
   if (a.updatedAt !== b.updatedAt) return a.updatedAt > b.updatedAt ? a : b;
-  return JSON.stringify(a) >= JSON.stringify(b) ? a : b;
+  return stable(a) >= stable(b) ? a : b;
 };
 const mergeList = (a, b) => {
   const map = new Map(a.map((x) => [x.id, x]));

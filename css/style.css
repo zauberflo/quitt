@@ -87,7 +87,9 @@ body:not(.in-group):not(.no-groups) #main { display: none; }
 
 /* Gruppe */
 .hero { background: var(--t); color: #14271C; padding: calc(8px + env(safe-area-inset-top)) 16px 22px; border-radius: 0 0 28px 28px; }
-.bar-top { display: flex; align-items: center; margin: 0 -8px; } .bar-top span { flex: 1; }
+.bar-top { display: flex; align-items: center; margin: 0 -8px; } .bar-top .gap { flex: 1; }
+#live { display: flex; align-items: center; gap: 7px; font-size: .85rem; font-weight: 600; margin-right: 6px; } #live:empty { display: none; }
+#live::before { content: ''; width: 9px; height: 9px; border-radius: 50%; border: 2px solid currentColor; } #live.live::before { background: currentColor; }
 .hero h1 { font-size: clamp(2.1rem, 9vw, 3.2rem); font-weight: 780; letter-spacing: -.035em; margin: 10px 0 22px; overflow-wrap: anywhere; }
 .hero-foot { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; }
 .hero-foot p { font-weight: 500; } .hero-foot strong { display: block; font: 700 1.7rem/1.1 var(--display); letter-spacing: -.02em; }

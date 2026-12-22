@@ -1,6 +1,6 @@
 # Quitt
 
-Gemeinsame Ausgaben fair teilen: für WG, Urlaub oder den Abend zu viert. Ohne Konto, ohne Werbung, ohne Server.
+Gemeinsame Ausgaben fair teilen: für WG, Urlaub oder den Abend zu viert. Ohne Konto, ohne Werbung.
 
 ## Was es kann
 
@@ -21,11 +21,26 @@ Mit einem kostenlosen GitHub-Konto geht das nur bei öffentlichen Repositories. 
 
 Installieren: am iPhone in Safari über „Teilen → Zum Home-Bildschirm“, unter Android in Chrome über „App installieren“.
 
+## Live-Abgleich mit Firebase einrichten
+
+Einmalig, kostenlos im Spark-Tarif und ohne Zahlungsdaten:
+
+1. Auf [console.firebase.google.com](https://console.firebase.google.com) ein Projekt anlegen. Google Analytics wird nicht gebraucht.
+2. **Firestore Database** anlegen: Standard-Edition, Standort `europe-west3` (Frankfurt), Produktionsmodus. Der Standort lässt sich später nicht ändern.
+3. Im Reiter **Regeln** den Inhalt von `firestore.rules` einfügen und veröffentlichen.
+4. In den Projekteinstellungen unter **Meine Apps** eine Web-App registrieren (ohne Hosting) und `apiKey`, `projectId` und `appId` in `js/firebase-config.js` eintragen.
+
+Eine Anmeldung (Firebase Authentication) ist nicht nötig. Die Werte aus Schritt 4 sind keine Geheimnisse; GitHub meldet den `apiKey` eventuell trotzdem als Fund.
+
 ## Gemeinsam nutzen
 
-Alle Daten liegen im Browser des jeweiligen Geräts. Über **Teilen** entsteht ein Link, der den Stand der Gruppe enthält. Beim Öffnen wird er mit dem vorhandenen Stand zusammengeführt; wurde dieselbe Buchung an zwei Geräten geändert, gilt die jüngere Änderung.
+Über **Teilen** entsteht ein Einladungslink. Wer ihn einmal öffnet, ist dabei, und neue Einträge erscheinen automatisch bei allen. Ohne Netz lässt sich weiter eintragen, der Abgleich folgt später. Wurde dieselbe Buchung an zwei Geräten geändert, gilt die jüngere Änderung.
 
-Es gibt also **keinen automatischen Abgleich**: Nach neuen Einträgen muss jemand den Link erneut schicken. Der Teil hinter dem `#` wird nicht an den Webserver übertragen, aber wer den Link hat, kann die Gruppe lesen.
+Namen, Beträge und Titel werden auf dem Gerät verschlüsselt (AES-GCM). Der Schlüssel steckt im Link hinter dem `#` und wird nicht übertragen. Firebase sieht IP-Adressen, Zeitpunkte sowie Anzahl und Größe der Einträge.
+
+Wer den Link hat, kann alles in der Gruppe sehen und ändern. Er lässt sich nicht für einzelne Personen sperren. Geht er auf allen Geräten verloren, sind die Daten bei Firebase nicht mehr lesbar.
+
+Ohne Firebase-Konfiguration erzeugt **Teilen** stattdessen eine Momentaufnahme, die nach neuen Einträgen erneut verschickt werden muss.
 
 Über das Download-Symbol auf der Startseite lässt sich alles als Datei sichern und wieder einspielen.
 
@@ -42,6 +57,11 @@ npm test    # Tests der Rechenlogik (Node 22)
 | --- | --- |
 | `js/logic.js` | Aufteilen, Salden, Ausgleich, Zusammenführen, Teilen-Link |
 | `js/store.js` | Speichern im Browser |
+| `js/room.js` | Verschlüsselung für den Abgleich |
+| `js/sync.js` | Live-Abgleich über Firestore |
 | `js/app.js` | Oberfläche |
+| `firestore.rules` | Zugriffsregeln der Datenbank |
 
-Schriften: Bricolage Grotesque und Instrument Sans (OFL). Icons: Lucide (ISC). Lizenztexte liegen in `fonts/` und `icons/`.
+`js/vendor/firebase.js` ist das Firebase-SDK 13.5.1 (nur App und Firestore), mit esbuild zu einer Datei gebündelt.
+
+Schriften: Bricolage Grotesque und Instrument Sans (OFL). Icons: Lucide (ISC). Lizenztexte liegen in `fonts/`, `icons/` und `js/vendor/`.

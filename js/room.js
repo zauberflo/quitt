@@ -1,0 +1,39 @@
+// Verschlüsselung und Zerlegung einer Gruppe in einzelne Datensätze.
+// Aus dem Geheimnis im Einladungslink entstehen Raumkennung und Schlüssel;
+// Firebase sieht nur die Raumkennung, Zeitstempel und verschlüsselte Inhalte.
+import { sanitizeGroup, stable } from './logic.js';
+
+const enc = new TextEncoder(), dec = new TextDecoder();
+export const isSecret = (s) => typeof s === 'string' && /^[A-Za-z0-9_-]{22}$/.test(s);
+export const newSecret = () =>
+  btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(16)))).replace(/\+/g, '-').replace(/\//g, '_').slice(0, 22);
+
+export async function openRoom(secret) {
+  const digest = (label) => crypto.subtle.digest('SHA-256', enc.encode(`quitt:${label}:${secret}`));
+  const room = Array.from(new Uint8Array(await digest('room')), (b) => b.toString(16).padStart(2, '0')).join('');
+  const key = await crypto.subtle.importKey('raw', await digest('key'), 'AES-GCM', false, ['encrypt', 'decrypt']);
+  return {
+    room,
+    // Der Name des Datensatzes ist mit gesichert: Inhalte lassen sich nicht vertauschen.
+    async seal(name, value) {
+      const iv = crypto.getRandomValues(new Uint8Array(12));
+      const body = await crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData: enc.encode(name) }, key, enc.encode(stable(value)));
+      const out = new Uint8Array(12 + body.byteLength);
+      out.set(iv); out.set(new Uint8Array(body), 12);
+      return out;
+    },
+    async unseal(name, bytes) {
+      const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: bytes.slice(0, 12), additionalData: enc.encode(name) }, key, bytes.slice(12));
+      return JSON.parse(dec.decode(plain));
+    },
+  };
+}
+
+export function toItems(g) {
+  const { members, entries, ...meta } = g;
+  return new Map([['meta', meta], ...members.map((m) => [`m-${m.id}`, m]), ...entries.map((e) => [`e-${e.id}`, e])]);
+}
+export function fromItems(items) {
+  const pick = (p) => [...items].filter(([k]) => k.startsWith(p)).map(([, v]) => v);
+  return sanitizeGroup({ ...items.get('meta'), members: pick('m-'), entries: pick('e-') });
+}

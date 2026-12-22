@@ -1,6 +1,7 @@
 // Netz zuerst, Cache als Rückfall: online immer aktuell, offline trotzdem nutzbar.
-const CACHE = 'quitt-1';
-const SHELL = ['./', 'css/style.css', 'js/app.js', 'js/logic.js', 'js/store.js', 'js/icons.js',
+const CACHE = 'quitt-2';
+const SHELL = ['./', 'css/style.css', 'js/app.js', 'js/logic.js', 'js/store.js', 'js/icons.js', 'js/room.js', 'js/sync.js',
+  'js/firebase-config.js', 'js/vendor/firebase.js',
   'fonts/bricolage.woff2', 'fonts/instrument.woff2', 'icons/icon.svg', 'icons/icon-192.png', 'manifest.webmanifest'];
 
 self.addEventListener('install', (e) => {

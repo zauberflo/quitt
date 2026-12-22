@@ -1,5 +1,7 @@
 import * as L from './logic.js';
 import { ICONS } from './icons.js';
+import * as sync from './sync.js';
+import { isSecret, newSecret } from './room.js';
 import { state, load, save, absorb, upsert, onExternalChange } from './store.js';
 
 /* ---------- Kleine Helfer ---------- */
@@ -72,7 +74,30 @@ function toast(text, action, run) {
 function commit() {
   try { save(); } catch { toast('Speichern hat nicht geklappt – der Browser-Speicher ist voll oder gesperrt.'); }
   render();
+  syncAll();
 }
+
+/** Verbindet geteilte Gruppen und überträgt, was hier neu ist. */
+function syncAll() {
+  if (!sync.enabled) return;
+  for (const [id, secret] of Object.entries(state.cloud)) if (state.groups[id]) { sync.connect(id, secret); sync.push(id); }
+}
+const LIVE = { live: 'Live', offline: 'Offline', error: 'Kein Abgleich' };
+const liveText = (gid) => (sync.enabled && state.cloud[gid] ? LIVE[sync.status(gid)] ?? LIVE.offline : '');
+sync.init({
+  getGroup: (id) => state.groups[id],
+  onRemote(g) {
+    const before = L.stable(state.groups[g.id] ?? null);
+    absorb(g);
+    if (L.stable(state.groups[g.id]) === before) return;
+    try { save(); } catch { /* wird beim nächsten eigenen Eintrag gemeldet */ }
+    render();
+  },
+  onStatus(id) {
+    const el = $('#live');
+    if (el && route().g?.id === id) { el.textContent = liveText(id); el.className = sync.status(id); }
+  },
+});
 
 /* ---------- Seiten ---------- */
 
@@ -199,7 +224,7 @@ function renderGroup(g, tab) {
   if (!TABS[tab]) tab = 'ausgaben';
   const b = balanceWords(g, L.balances(g));
   return html`<header class="hero t-${g.theme}">
-      <div class="bar-top"><a class="icon-btn back" href="#/" aria-label="Alle Gruppen">${icon('arrow-left')}</a><span></span>
+      <div class="bar-top"><a class="icon-btn back" href="#/" aria-label="Alle Gruppen">${icon('arrow-left')}</a><span class="gap"></span><span id="live" class="${sync.status(g.id)}" role="status">${liveText(g.id)}</span>
         <button class="icon-btn" data-do="share" aria-label="Gruppe teilen">${icon('share-2')}</button>
         <button class="icon-btn" data-do="edit-group" aria-label="Gruppe bearbeiten">${icon('settings')}</button></div>
       <h1>${g.name}</h1>
@@ -402,6 +427,7 @@ function paymentSheet(g, p, entry) {
 function groupSheet(g) {
   const used = g ? L.involved(g) : new Set();
   const people = g ? L.membersOf(g).map((m) => ({ ...m })) : [{ id: L.uid(), name: '' }, { id: L.uid(), name: '' }];
+  const original = new Map(g ? people.map((p) => [p.id, p.name]) : []); // nur eigene Änderungen speichern
   let me = g ? state.me[g.id] : people[0].id;
   const form = openSheet(g ? 'Gruppe bearbeiten' : 'Neue Gruppe', html`
     <label class="field"><span>Name</span><input name="name" maxlength="60" autocomplete="off" placeholder="z. B. WG, Urlaub, Skihütte" value="${g?.name}"></label>
@@ -421,13 +447,13 @@ function groupSheet(g) {
     if (!g && !kept.some((p) => p.id === me)) return 'Trag auch deinen eigenen Namen ein und markiere ihn mit „Ich“.';
     const t = g ?? { id: L.uid(), members: [], entries: [] };
     if (t.name !== name || t.theme !== f.theme.value || t.currency !== f.currency.value) {
-      Object.assign(t, { name, theme: f.theme.value, currency: f.currency.value, updatedAt: Date.now() });
+      Object.assign(t, { name, theme: f.theme.value, currency: f.currency.value, updatedAt: Math.max(Date.now(), (t.updatedAt ?? 0) + 1) });
     }
     for (const p of kept) {
       const old = t.members.find((m) => m.id === p.id);
-      if (!old || old.name !== p.name || old.deleted) upsert(t.members, { id: p.id, name: p.name });
+      if (!old || original.get(p.id) !== p.name || old.deleted) upsert(t.members, { id: p.id, name: p.name });
     }
-    for (const m of [...t.members]) if (!m.deleted && !kept.some((p) => p.id === m.id)) upsert(t.members, { ...m, deleted: true });
+    for (const m of [...t.members]) if (!m.deleted && original.has(m.id) && !kept.some((p) => p.id === m.id)) upsert(t.members, { ...m, deleted: true });
     if (kept.some((p) => p.id === me)) state.me[t.id] = me; else delete state.me[t.id];
     state.groups[t.id] = t;
     commit();
@@ -459,16 +485,55 @@ function groupSheet(g) {
 /* ---------- Teilen & Übernehmen ---------- */
 
 async function shareSheet(g) {
+  if (sync.enabled) return liveSheet(g);
   const url = `${location.origin}${location.pathname}#teilen=${await L.encodeGroup(g)}`;
   openSheet('Gruppe teilen', html`
     <p>Schick diesen Link an die Gruppe. Wer ihn öffnet, bekommt den aktuellen Stand, und eigene Einträge bleiben dabei erhalten.</p>
     <p class="hint">Der Link ist eine Momentaufnahme: Nach neuen Einträgen einfach noch einmal teilen. Er enthält alle Daten der Gruppe, also gib ihn nur an Leute, die sie sehen dürfen.</p>
     <input class="link" readonly aria-label="Link zur Gruppe" value="${url}">
-    <div class="actions">${navigator.share && html`<button type="button" class="btn" id="native">${icon('share-2')}Senden</button>`}<button type="button" class="btn primary" id="copy">Link kopieren</button></div>`);
+    ${linkButtons()}`);
+  bindLink(g, url);
+}
+
+async function liveSheet(g) {
+  if (!state.cloud[g.id]) {
+    openSheet('Gemeinsam nutzen', html`
+      <p>Mit einem Einladungslink führt ihr „${g.name}“ zusammen. Neue Einträge erscheinen dann automatisch bei allen.</p>
+      <p class="hint">Die Gruppe wird dafür verschlüsselt bei Firebase gespeichert. Lesen kann sie nur, wer den Link hat.</p>${errorBox}
+      <div class="actions"><button type="button" class="btn primary" id="go-live">Einladungslink erstellen</button></div>`);
+    const secret = newSecret(); // bleibt bei erneutem Versuch gleich
+    $('#go-live').onclick = async (e) => {
+      const btn = e.currentTarget;
+      btn.disabled = true; btn.textContent = 'Wird hochgeladen …';
+      try { await sync.publish(g, secret); } catch (err) {
+        console.error(err);
+        if (!btn.isConnected) return;
+        btn.disabled = false; btn.textContent = 'Noch einmal versuchen';
+        showError(err.code === 'permission-denied' ? 'Firebase lehnt den Zugriff ab. Sind die Regeln aus firestore.rules eingetragen?' : 'Firebase ist nicht erreichbar. Prüfe deine Verbindung.');
+        return;
+      }
+      if (!state.groups[g.id]) return;
+      state.cloud[g.id] = secret;
+      commit();
+      if (btn.isConnected) liveSheet(g);
+    };
+    return;
+  }
+  const url = `${location.origin}${location.pathname}#dabei=${state.cloud[g.id]}`;
+  openSheet('Einladen', html`
+    <p>Schick diesen Link an alle, die dabei sind. Einmal öffnen genügt, danach bleibt ihr automatisch auf demselben Stand.</p>
+    <p class="hint">Wer den Link hat, kann alles in dieser Gruppe sehen und ändern. Eine einzelne Person lässt sich nicht wieder aussperren.</p>
+    <input class="link" readonly aria-label="Einladungslink" value="${url}">
+    ${linkButtons()}`);
+  bindLink(g, url);
+}
+
+const linkButtons = () => html`<div class="actions">${navigator.share && html`<button type="button" class="btn" id="native">${icon('share-2')}Senden</button>`}<button type="button" class="btn primary" id="copy">Link kopieren</button></div>`;
+function bindLink(g, url) {
   $('#copy').onclick = async () => {
     try { await navigator.clipboard.writeText(url); sheet.close(); toast('Link kopiert'); } catch { $('.link', sheet).select(); toast('Bitte den markierten Link von Hand kopieren.'); }
   };
-  if ($('#native')) $('#native').onclick = () => navigator.share({ title: `Quitt: ${g.name}`, text: `Unser Stand für „${g.name}“`, url }).then(() => sheet.close(), () => {});
+  if ($('#native')) $('#native').onclick = () => navigator.share({ title: `Quitt: ${g.name}`, text: `Unsere Ausgaben für „${g.name}“`, url }).then(() => sheet.close(), () => {});
 }
 
 async function receive(code) {
@@ -478,10 +543,30 @@ async function receive(code) {
   try { g = await L.decodeGroup(code); } catch {
     toast('Dieser Link ist unvollständig oder beschädigt. Lass ihn dir noch einmal schicken.'); return;
   }
+  adopt(g);
+}
+
+async function join(secret) {
+  history.replaceState(null, '', `${location.pathname}#/`);
+  render();
+  if (!sync.enabled || !isSecret(secret)) { toast('Dieser Einladungslink funktioniert hier nicht.'); return; }
+  toast('Gruppe wird geladen …');
+  let g;
+  try { g = await sync.fetchGroup(secret); } catch (e) {
+    console.error(e);
+    toast('Die Gruppe ließ sich nicht laden. Prüfe deine Verbindung und öffne den Link noch einmal.'); return;
+  }
+  if (!g) { toast('Zu diesem Link gibt es keine Gruppe. Ist er vollständig?'); return; }
+  $('#toast').classList.remove('on');
+  adopt(g, secret);
+}
+
+function adopt(g, secret) {
   const known = state.groups[g.id];
   const finish = (me) => {
     absorb(g);
     if (me) state.me[g.id] = me;
+    if (secret) state.cloud[g.id] = secret;
     location.hash = `#/g/${g.id}`;
     commit();
   };
@@ -496,12 +581,13 @@ async function receive(code) {
 /* ---------- Datensicherung ---------- */
 
 function dataSheet() {
-  openSheet('Datensicherung', html`<p>Deine Gruppen liegen nur in diesem Browser. Löschst du seine Daten, sind sie weg. Eine Sicherung schützt davor.</p>
+  openSheet('Datensicherung', html`<p>Deine Gruppen liegen in diesem Browser. Löschst du seine Daten, sind sie hier weg. Eine Sicherung schützt davor.</p>
+    ${Object.keys(state.cloud).length > 0 && html`<p class="hint">Die Datei enthält auch die Zugänge zu deinen geteilten Gruppen. Behalte sie für dich.</p>`}
     <div class="actions"><label class="btn">${icon('upload')}Einspielen<input type="file" accept="application/json,.json" class="sr"></label>
     <button type="button" class="btn primary" id="export">${icon('download')}Sichern</button></div>`);
   $('#export').onclick = () => {
     const a = document.createElement('a');
-    a.href = URL.createObjectURL(new Blob([JSON.stringify({ app: 'quitt', groups: state.groups, me: state.me }, null, 1)], { type: 'application/json' }));
+    a.href = URL.createObjectURL(new Blob([JSON.stringify({ app: 'quitt', groups: state.groups, me: state.me, cloud: state.cloud }, null, 1)], { type: 'application/json' }));
     a.download = `quitt-${today()}.json`;
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 5000);
@@ -514,6 +600,7 @@ function dataSheet() {
       for (const g of groups) {
         absorb(g);
         if (!state.me[g.id] && g.members.some((m) => m.id === data.me?.[g.id])) state.me[g.id] = data.me[g.id];
+        if (!state.cloud[g.id] && isSecret(data.cloud?.[g.id])) state.cloud[g.id] = data.cloud[g.id];
       }
       commit(); sheet.close();
       toast(groups.length === 1 ? '1 Gruppe eingespielt' : `${groups.length} Gruppen eingespielt`);
@@ -570,11 +657,13 @@ const actions = {
     });
   },
   'remove-group': (g) => {
-    const me = state.me[g.id];
-    delete state.groups[g.id]; delete state.me[g.id];
+    const me = state.me[g.id], secret = state.cloud[g.id];
+    sync.disconnect(g.id);
+    delete state.groups[g.id]; delete state.me[g.id]; delete state.cloud[g.id];
     sheet.close(); location.hash = '#/'; commit();
     toast('Gruppe von diesem Gerät entfernt', 'Rückgängig', () => {
       state.groups[g.id] = g; if (me) state.me[g.id] = me;
+      if (secret) state.cloud[g.id] = secret;
       commit(); location.hash = `#/g/${g.id}`;
     });
   },
@@ -587,13 +676,16 @@ document.addEventListener('click', (e) => {
 function onRoute() {
   const m = location.hash.match(/^#teilen=(.+)$/);
   if (m) return receive(m[1]);
+  const inv = location.hash.match(/^#dabei=(.+)$/);
+  if (inv) return join(inv[1]);
   if (sheet.open) sheet.close();
   render();
 }
 addEventListener('hashchange', onRoute);
-onExternalChange(() => { if (sheet.open) sheet.close(); render(); });
+onExternalChange(() => { if (sheet.open) sheet.close(); render(); syncAll(); });
 
 load();
 onRoute();
+syncAll();
 navigator.storage?.persist?.();
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});

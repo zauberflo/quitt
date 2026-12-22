@@ -1,0 +1,25 @@
+rules_version = '2';
+
+// Zugang hat, wer die Raumkennung kennt. Sie ist aus dem Einladungslink
+// abgeleitet, nicht erratbar und lässt sich nirgends auflisten.
+// Die Inhalte (`d`) sind auf den Geräten verschlüsselt.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /rooms/{room}/items/{item} {
+      function valid() {
+        let n = request.resource.data;
+        return room.matches('^[0-9a-f]{64}$')
+          && item.matches('^(meta|[me]-[a-z0-9]{4,24})$')
+          && n.keys().hasOnly(['u', 'd']) && n.keys().hasAll(['u', 'd'])
+          && n.u is int && n.u >= 0 && n.u <= request.time.toMillis() + 86400000
+          && n.d is bytes && n.d.size() < 20000;
+      }
+      allow read: if room.matches('^[0-9a-f]{64}$');
+      allow create: if valid();
+      // Ein älterer Stand darf nie einen neueren überschreiben.
+      allow update: if valid() && request.resource.data.u >= resource.data.u;
+      // Gelöschtes wird nur markiert, damit es alle Geräte erfahren.
+      allow delete: if false;
+    }
+  }
+}
