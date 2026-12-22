@@ -108,3 +108,22 @@ test('Suche', () => {
   for (const q of ['', 'kase', 'KÄSE bene', '1234,50', '1.234,50', 'dezember', '3.12.2026', 'trinken']) assert.equal(L.matches(g, e, q), true, q);
   for (const q of ['pizza', 'käse anna', 'märz']) assert.equal(L.matches(g, e, q), false, q);
 });
+
+test('Kontodaten: IBAN, PayPal, Bereinigung', () => {
+  for (const s of ['DE89 3704 0044 0532 0130 00', 'at61 1904 3002 3457 3201', 'CH93-0076-2011-6238-5295-7']) assert.ok(L.parseIban(s), s);
+  for (const s of ['', 'DE89 3704 0044 0532 0130 01', 'DE98 3704 0044 0532 0130 00', 'DE89 3704 0044 0532 0130', 'hallo']) assert.equal(L.parseIban(s), null, s);
+  assert.equal(L.showIban('AT611904300234573201'), 'AT61 1904 3002 3457 3201');
+  for (const s of ['MaxM', '@MaxM', 'https://paypal.me/MaxM', 'www.paypal.com/paypalme/MaxM/5EUR']) assert.equal(L.parsePaypal(s), 'MaxM', s);
+  for (const s of ['', 'a@b.de', 'x y', 'https://evil.example/MaxM']) assert.equal(L.parsePaypal(s), null, s);
+  const g = L.sanitizeGroup({ ...group([]), extras: [{ id: 'accanna', type: 'account', holder: 'A', iban: 'DE00', paypal: '../x', note: 'bar', updatedAt: 1 }] });
+  assert.deepEqual(L.accountOf(g, 'anna'), { id: 'accanna', type: 'account', holder: 'A', iban: '', paypal: '', note: 'bar', updatedAt: 1 });
+  assert.equal(L.accountOf(g, 'bene'), null);
+});
+
+test('Reihenfolge der Personen ist überall gleich', () => {
+  const m = (id, pos) => ({ id, name: id, updatedAt: 1, ...(pos ? { pos } : {}) });
+  const ids = (list) => L.sanitizeGroup({ ...group([]), members: list }).members.map((x) => x.id);
+  assert.deepEqual(ids([m('aaaa', 3), m('bbbb', 1), m('cccc', 2)]), ['bbbb', 'cccc', 'aaaa']);
+  assert.deepEqual(ids([m('dddd', 1), m('cccc'), m('bbbb')]), ['bbbb', 'cccc', 'dddd']);
+  assert.deepEqual(L.mergeGroups({ ...group([]), members: [m('zzzz', 1)] }, { ...group([]), members: [m('aaaa', 2)] }).members.map((x) => x.id), ['zzzz', 'aaaa']);
+});

@@ -109,6 +109,25 @@ export function periodState(g, today) {
   return p?.to && today > p.to ? 'over' : 'open';
 }
 
+/* ---------- Kontodaten ---------- */
+
+const IBAN_LENGTH = { DE: 22, AT: 20, CH: 21, LI: 21, IT: 27, FR: 27, NL: 18, BE: 16, LU: 20, ES: 24, DK: 18, HR: 21, SI: 19, CZ: 24, PL: 28, HU: 28, GB: 22, SE: 24, NO: 15 };
+/** Prüft Länge und Prüfziffer. Liefert die IBAN ohne Leerzeichen oder null. */
+export function parseIban(input) {
+  const s = String(input ?? '').replace(/[\s-]/g, '').toUpperCase();
+  if (!/^[A-Z]{2}\d{2}[A-Z0-9]{11,30}$/.test(s) || (IBAN_LENGTH[s.slice(0, 2)] ?? s.length) !== s.length) return null;
+  let rest = 0;
+  for (const c of s.slice(4) + s.slice(0, 4)) for (const d of String(parseInt(c, 36))) rest = (rest * 10 + Number(d)) % 97;
+  return rest === 1 ? s : null;
+}
+export const showIban = (s) => s.replace(/(.{4})(?=.)/g, '$1 ');
+/** Nimmt „name“, „@name“ oder einen PayPal.Me-Link. */
+export function parsePaypal(input) {
+  const s = String(input ?? '').trim().replace(/^(https?:\/\/)?(www\.)?(paypal\.me|paypal\.com\/paypalme)\//i, '').replace(/^@/, '').replace(/[/?].*$/, '');
+  return /^[A-Za-z0-9]{1,20}$/.test(s) ? s : null;
+}
+export const accountOf = (g, member) => (g.extras ?? []).find((x) => x.type === 'account' && x.id === `acc${member}` && !x.deleted) ?? null;
+
 /**
  * Geräte, die eine Nachricht bekommen. `room` hängt am Einladungslink: Nach
  * „Zugang erneuern“ zählen nur Geräte, die den neuen Link geöffnet haben.
@@ -215,7 +234,7 @@ const mergeList = (a, b) => {
 };
 const meta = ({ id, name, theme, currency, updatedAt }) => ({ id, name, theme, currency, updatedAt });
 export function mergeGroups(a, b) {
-  return { ...newer(meta(a), meta(b)), members: mergeList(a.members, b.members), entries: mergeList(a.entries, b.entries),
+  return { ...newer(meta(a), meta(b)), members: mergeList(a.members, b.members).sort((x, y) => (x.pos ?? 0) - (y.pos ?? 0) || (x.id < y.id ? -1 : 1)), entries: mergeList(a.entries, b.entries),
     extras: mergeList(a.extras ?? [], b.extras ?? []) };
 }
 
@@ -237,8 +256,11 @@ export function sanitizeGroup(raw) {
   }
   const flag = (x) => (x.deleted === true ? { deleted: true } : {});
   const members = raw.members.filter((m) => m && ID.test(m.id)).map((m) => ({
-    id: m.id, name: str(m.name, 40) || '?', updatedAt: time(m.updatedAt), ...flag(m),
+    id: m.id, name: str(m.name, 40) || '?', updatedAt: time(m.updatedAt),
+    ...(Number.isInteger(m.pos) && m.pos > 0 && m.pos < 1e4 ? { pos: m.pos } : {}), ...flag(m),
   }));
+  // Gleiche Reihenfolge und damit gleiche Farben auf allen Geräten.
+  members.sort((a, b) => (a.pos ?? 0) - (b.pos ?? 0) || (a.id < b.id ? -1 : 1));
   const known = new Set(members.map((m) => m.id));
   const entries = [], extras = [];
   // Aus dem Live-Abgleich kommen die Zusätze zusammen mit den Buchungen.
@@ -250,13 +272,18 @@ export function sanitizeGroup(raw) {
       });
     } else if (x?.type === 'period' && x.id === 'period') {
       extras.push({ id: 'period', type: 'period', from: isDate(x.from) ? x.from : '', to: isDate(x.to) ? x.to : '', updatedAt: time(x.updatedAt), ...flag(x) });
+    } else if (x?.type === 'account' && ID.test(x.id) && x.id.startsWith('acc')) {
+      extras.push({
+        id: x.id, type: 'account', holder: str(x.holder, 70), iban: parseIban(x.iban) ?? '', paypal: parsePaypal(x.paypal) ?? '',
+        note: str(x.note, 100), updatedAt: time(x.updatedAt), ...flag(x),
+      });
     } else if (x?.type === 'push' && isPush(x)) {
       const { id, member, endpoint, p256dh, auth, room } = x;
       extras.push({ id, type: 'push', member, endpoint, p256dh, auth, room, updatedAt: time(x.updatedAt), ...flag(x) });
     }
   }
   for (const e of raw.entries) {
-    if (['category', 'period', 'push'].includes(e?.type)) continue;
+    if (['category', 'period', 'push', 'account'].includes(e?.type)) continue;
     if (!e || !ID.test(e.id) || !cents(e.amount) || !known.has(e.paidBy) || !isDate(e.date)) continue;
     const base = { id: e.id, amount: e.amount, paidBy: e.paidBy, date: e.date, updatedAt: time(e.updatedAt), ...flag(e) };
     if (e.type === 'payment') {

@@ -7,6 +7,7 @@ Gemeinsame Ausgaben fair teilen: für WG, Urlaub oder den Abend zu viert. Ohne K
 - Gruppen mit eigener Farbe und Währung
 - Ausgaben gleichmäßig, nach Beträgen, Prozenten oder Anteilen aufteilen, immer auf den Cent genau
 - Salden und ein Vorschlag, wie ihr mit wenigen Überweisungen quitt seid
+- Kontodaten hinterlegen (IBAN, PayPal.Me, Hinweis), beim Begleichen zum Kopieren. In der App ändert jeder nur die eigenen; technisch verhindern lässt sich das ohne Anmeldung nicht.
 - Rückzahlungen eintragen, Buchungen ändern und löschen (mit Rückgängig)
 - Eigene Kategorien je Gruppe, vorhandene umbenennen oder ausblenden
 - Suche nach Titel, Person, Kategorie, Betrag und Monat

@@ -229,7 +229,8 @@ function balancesTab(g) {
     ${pays.length ? html`<section class="panel"><h2>So seid ihr quitt</h2><p class="hint">${pays.length === 1 ? 'Eine Überweisung reicht.' : `${pays.length} Überweisungen reichen.`}</p>
       <ul class="pays">${pays.map((p) => html`<li>${avatar(g, p.from)}<span class="what"><b>${who(g, p.from)}</b> an <b>${isMe(g, p.to) ? 'dich' : nameOf(g, p.to)}</b></span>
         <b class="num">${money(p.amount, g.currency)}</b>
-        <button class="btn small" data-do="settle" data-from="${p.from}" data-to="${p.to}" data-amount="${p.amount}">Begleichen</button></li>`)}</ul></section>`
+        <button class="btn small" data-do="settle" data-from="${p.from}" data-to="${p.to}" data-amount="${p.amount}">Begleichen</button></li>`)}</ul>
+      <button class="btn wide quiet" data-do="account">${icon('landmark')}${L.accountOf(g, state.me[g.id]) ? 'Meine Kontodaten' : 'Meine Kontodaten hinterlegen'}</button></section>`
     : html`<div class="empty small">${WHOLE}<h2>Ihr seid quitt.</h2><p>Niemand schuldet hier jemandem etwas.</p></div>`}
     <section class="panel"><h2>Salden</h2><ul class="scale">${ids.map((id) => html`<li>
       <span class="who">${avatar(g, id)}${who(g, id)}</span>
@@ -465,10 +466,11 @@ function paymentSheet(g, p, entry) {
   if (ids.length < 2) { toast('Dafür braucht die Gruppe mindestens zwei Personen.'); return; }
   const from = p.from ?? state.me[g.id] ?? ids[0];
   const to = p.to ?? ids.find((id) => id !== from);
-  openSheet(entry ? 'Rückzahlung bearbeiten' : 'Rückzahlung', html`
+  const form = openSheet(entry ? 'Rückzahlung bearbeiten' : 'Rückzahlung', html`
     <label class="amount"><span class="sr">Betrag in ${g.currency}</span><input name="amount" inputmode="decimal" autocomplete="off" placeholder="0,00" value="${p.amount ? plain(p.amount) : ''}"><span aria-hidden="true">${g.currency}</span></label>
     <fieldset><legend>Von</legend>${personChips(g, 'from', from, ids)}</fieldset>
     <fieldset><legend>An</legend>${personChips(g, 'to', to, ids)}</fieldset>
+    <div id="account"></div>
     <label class="field"><span>Datum</span><input type="date" name="date" value="${entry?.date ?? today()}"></label>
     <p class="hint">Quitt überweist kein Geld. Trag hier ein, was ihr euch schon zurückgezahlt habt.</p>
     ${errorBox}
@@ -484,6 +486,58 @@ function paymentSheet(g, p, entry) {
     commit();
     toast('Rückzahlung eingetragen');
   });
+  if (entry) return;
+  const refresh = () => { $('#account', form).innerHTML = accountBox(g, form.to.value, L.parseAmount(form.amount.value)); };
+  form.addEventListener('input', refresh);
+  refresh();
+}
+
+/** Kontodaten der Person, die Geld bekommt, zum Kopieren. */
+function accountBox(g, member, amount) {
+  if (isMe(g, member)) return '';
+  const a = L.accountOf(g, member), name = nameOf(g, member);
+  if (!a) return html`<p class="hint">${name} hat noch keine Kontodaten hinterlegt.</p>`;
+  const row = (label, shown, value) => html`<li><span class="nm"><small>${label}</small>${shown}</span><button type="button" class="icon-btn" data-do="copy" data-text="${value}" data-label="${label}" aria-label="${label} kopieren">${icon('copy')}</button></li>`;
+  return html`<section class="account"><h3>So zahlst du an ${name}</h3><ul>
+    ${a.iban && html`${row('Empfänger', a.holder || name, a.holder || name)}${row('IBAN', L.showIban(a.iban), a.iban)}${amount > 0 && row('Betrag', money(amount, g.currency), plain(amount))}${row('Verwendungszweck', g.name, g.name)}`}
+    ${a.note && html`<li><span class="nm"><small>Hinweis</small>${a.note}</span></li>`}</ul>
+    ${a.paypal && html`<a class="btn wide" href="https://www.paypal.com/paypalme/${a.paypal}${amount > 0 && `/${(amount / 100).toFixed(2)}${g.currency}`}" target="_blank" rel="noopener noreferrer">${icon('external-link')}Mit PayPal zahlen (${a.paypal})</a>`}
+    <p class="hint">Zuletzt geändert am ${shortDate(isoDate(new Date(a.updatedAt)))}. Frag bei neuen oder geänderten Daten lieber kurz nach, bevor du überweist.</p></section>`;
+}
+
+/** Jeder bearbeitet nur die eigenen Kontodaten. */
+function accountSheet(g) {
+  const me = state.me[g.id];
+  if (!me) { groupSheet(g); toast('Markiere zuerst mit „Ich“, wer du bist.'); return; }
+  const mine = L.accountOf(g, me);
+  // Aus einer anderen eigenen Gruppe vorschlagen, damit man es nur einmal tippt.
+  const other = mine ? null : groupList().map((x) => L.accountOf(x, state.me[x.id])).find(Boolean);
+  const a = mine ?? other;
+  openSheet('Meine Kontodaten', html`
+    <p class="hint">Alle in „${g.name}“ können diese Angaben sehen. Trag nur ein, was du teilen möchtest.${other && ' Vorgeschlagen sind die Daten aus einer anderen Gruppe.'}</p>
+    <label class="field"><span>Kontoinhaber</span><input name="holder" maxlength="70" autocomplete="name" value="${a?.holder}"></label>
+    <label class="field"><span>IBAN</span><input name="iban" maxlength="42" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="AT00 0000 0000 0000 0000" value="${a?.iban && L.showIban(a.iban)}"></label>
+    <label class="field"><span>PayPal.Me</span><input name="paypal" maxlength="80" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Name oder Link" value="${a?.paypal}"></label>
+    <label class="field"><span>Hinweis</span><input name="note" maxlength="100" autocomplete="off" placeholder="z. B. am liebsten bar oder per Wero" value="${a?.note}"></label>
+    ${errorBox}
+    <div class="actions">${mine && html`<button type="button" class="btn danger" id="acc-del">${icon('trash-2')}Löschen</button>`}<button class="btn primary">Speichern</button></div>`,
+  (f) => {
+    const iban = L.parseIban(f.iban.value), paypal = L.parsePaypal(f.paypal.value), holder = f.holder.value.trim(), note = f.note.value.trim();
+    if (f.iban.value.trim() && !iban) { f.iban.focus(); return 'Diese IBAN stimmt nicht. Prüfe, ob eine Ziffer fehlt oder vertauscht ist.'; }
+    if (f.paypal.value.trim() && !paypal) { f.paypal.focus(); return 'Gib deinen PayPal.Me-Namen oder den Link ein. Eine E-Mail-Adresse kannst du als Hinweis eintragen.'; }
+    if (iban && !holder) { f.holder.focus(); return 'Wem gehört das Konto?'; }
+    if (!iban && !paypal && !note) return 'Trag eine IBAN, PayPal.Me oder einen Hinweis ein.';
+    upsert(g.extras, { id: `acc${me}`, type: 'account', holder, iban: iban ?? '', paypal: paypal ?? '', note });
+    commit();
+    toast('Kontodaten gespeichert');
+  });
+  if (mine) {
+    $('#acc-del').onclick = () => {
+      // Inhalte wirklich leeren, nicht nur als gelöscht markieren.
+      upsert(g.extras, { id: mine.id, type: 'account', holder: '', iban: '', paypal: '', note: '', deleted: true });
+      sheet.close(); commit(); toast('Kontodaten gelöscht');
+    };
+  }
 }
 
 /* ---------- Gruppe ---------- */
@@ -503,6 +557,7 @@ function groupSheet(g) {
       <p class="hint">Ausgaben lassen sich nur an diesen Tagen eintragen und ändern, Rückzahlungen immer. Leer heißt unbegrenzt.</p></fieldset>
     ${errorBox}
     <div class="actions">${g && html`<button type="button" class="btn danger" data-do="remove-group">${icon('trash-2')}Entfernen</button>`}<button class="btn primary">${g ? 'Speichern' : 'Gruppe anlegen'}</button></div>
+    ${g && html`<button type="button" class="btn" data-do="account">${icon('landmark')}Meine Kontodaten</button>`}
     ${g && push.enabled && html`<button type="button" class="btn" data-do="notify">${icon('bell')}Benachrichtigungen</button>`}
     ${g && html`<button type="button" class="btn" data-do="categories">${icon('tag')}Kategorien bearbeiten</button>`}
     ${g && html`<button type="button" class="btn quiet" data-do="export-csv">${icon('download')}Als Tabelle exportieren (CSV)</button>`}`,
@@ -524,7 +579,7 @@ function groupSheet(g) {
     }
     for (const p of kept) {
       const old = t.members.find((m) => m.id === p.id);
-      if (!old || original.get(p.id) !== p.name || old.deleted) upsert(t.members, { id: p.id, name: p.name });
+      if (!old || original.get(p.id) !== p.name || old.deleted) upsert(t.members, { id: p.id, name: p.name, pos: old ? old.pos : Math.max(0, ...t.members.map((m) => m.pos ?? 0)) + 1 });
     }
     for (const m of [...t.members]) if (!m.deleted && original.has(m.id) && !kept.some((p) => p.id === m.id)) upsert(t.members, { ...m, deleted: true });
     if (kept.some((p) => p.id === me)) state.me[t.id] = me; else delete state.me[t.id];
@@ -1040,7 +1095,7 @@ function importSheet(file) {
     if (target) {
       if (!isOpen(target)) return `${periodText(target)}. Passe zuerst den Zeitraum der Gruppe an.`;
       const p = csv.plan(people, sets[0], target);
-      absorb(L.sanitizeGroup({ ...target, members: [...target.members, ...p.members.map((m) => ({ ...m, updatedAt: Date.now() }))], entries: [...target.entries, ...p.entries] }));
+      absorb(L.sanitizeGroup({ ...target, members: [...target.members, ...p.members.map((m, i) => ({ ...m, pos: Math.max(0, ...target.members.map((x) => x.pos ?? 0)) + i + 1, updatedAt: Date.now() }))], entries: [...target.entries, ...p.entries] }));
       if (p.entries.length) announce(target, p.entries.length === 1 ? { entry: p.entries[0].id } : { count: p.entries.length });
       commit();
       location.hash = `#/g/${target.id}`;
@@ -1056,7 +1111,7 @@ function importSheet(file) {
       state.groups[id] = L.sanitizeGroup({
         id, name: sets.length > 1 ? `${name} (${s.currency})` : name, currency: s.currency, updatedAt: now,
         theme: L.THEMES[Object.keys(state.groups).length % L.THEMES.length],
-        members: p.members.map((m) => ({ ...m, updatedAt: now })), entries: p.entries,
+        members: p.members.map((m, i) => ({ ...m, pos: i + 1, updatedAt: now })), entries: p.entries,
       });
       state.me[id] = p.ids[me];
       first ??= id;
@@ -1118,7 +1173,10 @@ const actions = {
   'edit-group': (g) => groupSheet(g),
   categories: categoriesSheet,
   'edit-category': (g, d) => categorySheet(g, d.key),
-  notify: notifySheet,
+  notify: notifySheet, account: accountSheet,
+  copy: async (_, d) => {
+    try { await navigator.clipboard.writeText(d.text); toast(`${d.label} kopiert`); } catch { toast('Kopieren hat nicht geklappt. Halte den Text gedrückt, um ihn auszuwählen.'); }
+  },
   share: shareSheet,
   expense: (g) => expenseSheet(g),
   settle: (g, d) => paymentSheet(g, { from: d.from, to: d.to, amount: Number(d.amount) || 0 }),
