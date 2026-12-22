@@ -166,6 +166,10 @@ input::placeholder { color: var(--muted); opacity: .8; }
 #toast.on { opacity: 1; transform: translate(-50%, 0); pointer-events: auto; visibility: visible; } #toast button { color: #F6C62F; font-weight: 700; min-height: 32px; }
 
 .btn.quiet { background: none; color: var(--muted); } .btn.quiet:hover { background: var(--sunk); } .btn.quiet.danger { color: var(--minus); }
+.btn:disabled { opacity: .5; cursor: not-allowed; }
+details summary { font-weight: 600; min-height: 44px; display: flex; align-items: center; cursor: pointer; } summary::before { content: '+'; width: 22px; font-size: 1.2rem; } details[open] summary::before { content: '−'; } details > div { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; padding-top: 6px; }
+.all { display: flex; align-items: center; gap: 12px; font-weight: 600; min-height: 44px; } .all input { width: 22px; height: 22px; margin: 0; accent-color: var(--plus); }
+.picks { margin: -12px 0 0; } .picks small { display: block; color: var(--muted); } .picks label { padding: 8px 0; }
 [hidden] { display: none !important; }
 #fresh { display: grid; gap: 20px; } .nets li { display: flex; justify-content: space-between; gap: 12px; padding: 6px 0; }
 .stack { display: grid; gap: 4px; }

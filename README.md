@@ -46,9 +46,11 @@ Am iPhone speichern Safari und die App auf dem Home-Bildschirm getrennt. Dort hi
 
 In den Einstellungen auf der Startseite lässt sich eine PIN einrichten. Sie ist ein Sichtschutz und verschlüsselt die Daten auf dem Gerät nicht. Dort lässt sich auch alles als Datei sichern und wieder einspielen.
 
-## Umzug von Splitwise, Import und Export
+## Import und Export
 
-**Import:** Die Gruppe in Splitwise auf der Website als CSV exportieren und die Datei in Quitt über **Einstellungen → CSV importieren** öffnen. Quitt zeigt vorher die Salden und vergleicht sie mit der Gesamtbilanz der Datei. Beim Ergänzen einer vorhandenen Gruppe kommen nur Buchungen dazu, die dort noch fehlen. Wurde eine Buchung nach dem Import geändert, gilt die alte Fassung in der Datei als neu.
+**Import:** Über **Daten importieren** lässt sich jede CSV-Tabelle mit einer Ausgabe je Zeile einlesen, etwa aus Excel, anderen Apps oder von der Bank. Quitt schlägt die Spalten vor, danach lassen sich einzelne Zeilen abwählen. Bei Kontoauszügen werden nur Ausgaben übernommen.
+
+**Splitwise:** Die Gruppe dort auf der Website als CSV exportieren. Quitt erkennt die Datei von selbst, zeigt vorher die Salden und vergleicht sie mit der Gesamtbilanz der Datei. Beim Ergänzen einer vorhandenen Gruppe kommen nur Buchungen dazu, die dort noch fehlen. Wurde eine Buchung nach dem Import geändert, gilt die alte Fassung in der Datei als neu.
 
 **Export:** In den Einstellungen einer Gruppe über **Als Tabelle exportieren**. Die Datei öffnet sich in Excel und Numbers und lässt sich wieder importieren.
 

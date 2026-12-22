@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parseCsv, parseRows, plan, toCsv, decodeText } from '../js/csv.js';
+import { parseCsv, parseRows, plan, toCsv, decodeText, inspect, parseList, peopleIn, pickEntries } from '../js/csv.js';
 import { balances, sanitizeGroup, stable } from '../js/logic.js';
 
 // Aufbau wie im deutschen Splitwise-Export, Inhalt erfunden.
@@ -81,4 +81,46 @@ test('Quitt-Export lässt sich verlustfrei wieder einlesen', () => {
 test('Zeichensätze und Anführungszeichen', () => {
   assert.equal(decodeText(Uint8Array.of(0x4b, 0xe4, 0x73, 0x65)), 'Käse');
   assert.deepEqual(parseRows('a,"b ""x""\nc"\r\n1,2'), [['a', 'b "x"\nc'], ['1', '2']]);
+});
+
+/* Beliebige Tabellen */
+const list = (text, o = {}) => {
+  const f = inspect(text);
+  return { ...f, out: parseList({ body: f.body, map: f.map, people: peopleIn(f.body, f.map), currency: 'EUR', today: '2026-05-05', ...o }) };
+};
+
+test('Excel-Liste mit Zahler', () => {
+  const { map, out } = list('Datum;Was;Betrag;Bezahlt von\n03.04.2026;Pizza;30,00 €;Anna\n4.4.26;Taxi;1.012,50;Ben\n;Summe;1.042,50;\n');
+  assert.deepEqual([map.date, map.title, map.amount, map.payer], [0, 1, 2, 3]);
+  assert.deepEqual(out.people, ['Anna', 'Ben']);
+  assert.deepEqual(out.sets[0].entries.map((e) => [e.date, e.title, e.amount, e.paidBy, e.category]), [['2026-04-03', 'Pizza', 3000, '0', 'food'], ['2026-04-04', 'Taxi', 101250, '1', 'transport']]);
+  assert.deepEqual(out.skipped, ['Summe']);
+});
+
+test('Kontoauszug: Vorspann, nur Ausgaben, fester Zahler', () => {
+  const { out } = list('Umsatzanzeige;IBAN 123\nZeitraum;01.01. - 31.01.\n\nBuchungstag;Empfänger;Verwendungszweck;Betrag;Währung\n02.01.2026;REWE;Einkauf;-20,01;EUR\n03.01.2026;Firma;Gehalt;2.000,00;EUR\n', { people: ['Anna', 'Ben'], payer: 'anna' });
+  assert.equal(out.income, 1);
+  assert.equal(out.sets[0].entries.length, 1);
+  assert.equal(out.sets[0].entries[0].amount, 2001);
+  assert.equal(out.sets[0].entries[0].paidBy, '0');
+});
+
+test('Für wen, Einzelbeträge, Zahlung, amerikanisches Datum', () => {
+  const { out } = list('Who paid,Amount,Currency,For whom,Split amounts,Purpose,Category,Date\nAnna,30.00,EUR,Ben;Cleo,10.00;20.00,Dinner,,01/25/2026\nBen,10.00,EUR,Anna,10.00,Back,Payment,02/03/2026\nAnna,9.00,EUR,Ben;Cleo,1.00;2.00,Falsch,,02/03/2026');
+  const [a, b] = out.sets[0].entries;
+  assert.deepEqual(a.parts, { 1: 1000, 2: 2000 });
+  assert.equal(a.date, '2026-01-25');
+  assert.deepEqual([b.type, b.to, b.date], ['payment', '0', '2026-02-03']);
+  assert.deepEqual(out.skipped, ['Falsch']);
+});
+
+test('Ohne Kopfzeile; Auswahl; erneuter Import ohne Doppelte', () => {
+  const { map, out } = list('2026-01-01,Brot,"3,33"\n2026-01-02,Milch,"1,00"', { people: ['A', 'B', 'C'], payer: 'A' });
+  assert.deepEqual([map.date, map.title, map.amount], [0, 1, 2]);
+  assert.equal(out.sets[0].entries.length, 2);
+  const g = build(out, out.sets[0]);
+  assert.equal(plan(out.people, out.sets[0], g).entries.length, 0);
+  assert.equal(pickEntries(out, (_, n) => n === 0).sets[0].entries.length, 1);
+  assert.throws(() => inspect('quatsch'));
+  assert.throws(() => inspect('hallo, wie geht\nes dir, gut'));
 });

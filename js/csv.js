@@ -1,6 +1,9 @@
-// CSV-Import (Splitwise und Quitt) und CSV-Export – ohne DOM.
+// CSV-Import und CSV-Export – ohne DOM.
 //
-// Aufbau: Datum, Beschreibung, Kategorie, Kosten, Währung, dann je Person eine
+// `parseCsv` liest Dateien aus Splitwise und Quitt ohne Rückfrage, `inspect` und
+// `parseList` jede andere Tabelle mit einer Ausgabe je Zeile.
+//
+// Aufbau bei Splitwise und Quitt: Datum, Beschreibung, Kategorie, Kosten, Währung, dann je Person eine
 // Spalte mit „ausgelegt minus eigener Anteil“. Splitwise nennt den Zahler nicht,
 // er ergibt sich aus der Person mit positivem Wert. Quitt ergänzt „Bezahlt von“.
 import {
@@ -31,8 +34,14 @@ export function decodeText(buffer) {
 
 export function parseRows(text) {
   const s = text.replace(/^\uFEFF/, '');
-  const count = (d) => Math.max(...s.split('\n').slice(0, 10).map((l) => l.split(d).length));
-  const sep = [',', ';', '\t'].sort((a, b) => count(b) - count(a))[0];
+  // Das richtige Trennzeichen kommt in den meisten Zeilen gleich oft vor.
+  const lines = s.replace(/"[^"]*"/g, '').split(/\r?\n/).filter(Boolean).slice(0, 40);
+  const score = (d) => {
+    const n = {};
+    for (const l of lines) { const k = l.split(d).length; if (k > 1) n[k] = (n[k] ?? 0) + 1; }
+    return Math.max(0, ...Object.entries(n).map(([k, times]) => times * 100 + Number(k)));
+  };
+  const sep = [';', '\t', ','].sort((a, b) => score(b) - score(a))[0];
   const rows = [];
   let row = [], cell = '', quoted = false;
   for (let i = 0; i < s.length; i++) {
@@ -130,14 +139,136 @@ export function parseCsv(text) {
   return {
     people, skipped,
     sets: Object.entries(sets).filter(([, s]) => s.entries.length).map(([currency, s]) => {
-      const net = Object.fromEntries(people.map((_, i) => [i, 0]));
-      for (const e of s.entries) {
-        net[e.paidBy] += e.amount;
-        for (const [id, v] of Object.entries(e.type === 'payment' ? { [e.to]: e.amount } : e.parts)) net[id] -= v;
-      }
+      const net = netOf(people, s.entries);
       return { currency, entries: s.entries, net, matches: s.stated ? people.every((_, i) => s.stated[i] === net[i]) : null };
     }),
   };
+}
+
+function netOf(people, entries) {
+  const net = Object.fromEntries(people.map((_, i) => [i, 0]));
+  for (const e of entries) {
+    net[e.paidBy] += e.amount;
+    for (const [id, v] of Object.entries(e.type === 'payment' ? { [e.to]: e.amount } : e.parts)) net[id] -= v;
+  }
+  return net;
+}
+
+/* ---------- Beliebige Tabellen ---------- */
+
+const GUESS = {
+  payer: /bezahlt|gezahlt|zahler|paid|payer/i,
+  forWhom: /für wen|for whom|beteiligt|teilnehmer|participants|geteilt mit/i,
+  split: /split amount|einzelbetr|anteile/i,
+  date: /datum|date|buchungstag|valuta|\btag\b/i,
+  amount: /betrag|amount|kosten|cost|summe|preis|price|umsatz|total/i,
+  currency: /währung|currency/i,
+  category: /kategorie|category/i,
+  title: /beschreibung|description|titel|title|zweck|purpose|bezeichnung|empfänger|name|text|was\b|ausgabe|artikel|notiz/i,
+};
+// Beträge aus Tabellen: mit Währung, Tausenderpunkt, Minus vorn oder hinten.
+const looseAmount = (v) => {
+  let s = String(v ?? '').replace(/[A-Za-z€$£\s\u00a0]/g, '').replace(/^(\d.*)-$/, '-$1');
+  s = s.replace(/^\((.+)\)$/, '-$1');
+  return /\d/.test(s) ? signed(s) : null;
+};
+const DAY = /^(\d{1,2})[./-](\d{1,2})[./-](\d{4}|\d{2})\b/;
+const isDateLike = (v) => DAY.test(v) || toDate(v) !== null;
+
+/** Findet Kopfzeile und Spalten. `map` ist nur ein Vorschlag; -1 heißt: keine Spalte. */
+export function inspect(text) {
+  const rows = parseRows(text);
+  const isData = (r) => {
+    const rest = r.filter((c) => c && !isDateLike(c));
+    return rest.some((c) => looseAmount(c) !== null && !/[A-Za-z]{4}/.test(c)) && rest.some((c) => looseAmount(c) === null);
+  };
+  let at = rows.findIndex((r) => r.length > 1 && r.some((c) => GUESS.amount.test(c) && !/\d/.test(c)) && r.some((c) => GUESS.date.test(c) || GUESS.title.test(c)));
+  if (at < 0) at = rows.findIndex((r) => r.length > 1 && isData(r)) - 1;
+  if (at === -2) throw new Error('Keine Tabelle gefunden');
+  const width = Math.max(...rows.slice(at + 1).map((r) => r.length), 0);
+  if (width < 2) throw new Error('Keine Tabelle gefunden');
+  const header = at >= 0 ? rows[at] : [];
+  const body = rows.slice(at + 1);
+  const columns = Array.from({ length: width }, (_, i) => ({
+    name: (header[i] || `Spalte ${i + 1}`).slice(0, 40), sample: (body.find((r) => r[i])?.[i] ?? '').slice(0, 24),
+  }));
+  const taken = new Set(), map = {};
+  const take = (key, ok) => {
+    const i = columns.findIndex((c, n) => !taken.has(n) && ok(c, n));
+    map[key] = i;
+    if (i >= 0) taken.add(i);
+  };
+  const most = (n, test) => { const v = body.map((r) => r[n]).filter(Boolean); return v.length > 0 && v.filter(test).length >= v.length * 0.6; };
+  for (const [key, re] of Object.entries(GUESS)) {
+    take(key, (c, n) => re.test(header[n] ?? '') && (key !== 'amount' || most(n, (v) => looseAmount(v) !== null)) && (key !== 'date' || most(n, isDateLike)));
+  }
+  if (map.date < 0) take('date', (_, n) => most(n, isDateLike));
+  if (map.amount < 0) take('amount', (_, n) => most(n, (v) => !isDateLike(v) && looseAmount(v) !== null && !/[A-Za-z]{4}/.test(v)));
+  if (map.title < 0) take('title', (_, n) => most(n, (v) => looseAmount(v) === null && !isDateLike(v)));
+  return { columns, body, map };
+}
+
+const namesIn = (cell) => cell.split(/[,;/&+|]| und | and /).map((s) => s.trim().slice(0, 40)).filter(Boolean);
+const uniq = (list) => [...new Map(list.map((n) => [n.toLowerCase(), n])).values()];
+/** Alle Namen, die in den gewählten Spalten vorkommen. */
+export const peopleIn = (body, map) => uniq(body.flatMap((r) => [
+  ...(map.payer >= 0 && r[map.payer] ? [r[map.payer].slice(0, 40)] : []), ...(map.forWhom >= 0 ? namesIn(r[map.forWhom] ?? '') : [])]));
+
+/**
+ * Eine Ausgabe je Zeile. Ohne Zahler-Spalte hat `payer` alles bezahlt, ohne
+ * „Für wen“ wird unter allen geteilt. Ergebnis wie bei `parseCsv`.
+ */
+export function parseList({ body, map, people, payer, currency, today }) {
+  people = uniq(people);
+  const index = (name) => { const i = people.findIndex((p) => p.toLowerCase() === (name ?? '').slice(0, 40).toLowerCase()); return i < 0 ? null : String(i); };
+  const cell = (r, k) => (map[k] >= 0 ? r[map[k]] ?? '' : '');
+  const amounts = body.map((r) => looseAmount(cell(r, 'amount')));
+  // Kontoauszug: Ausgaben sind negativ, Eingänge positiv. Dann zählen nur die Ausgaben.
+  const bank = amounts.some((v) => v < 0) && amounts.some((v) => v > 0);
+  // 03/04/2026: Reihenfolge aus der ganzen Spalte ableiten, im Zweifel Tag zuerst.
+  const days = body.map((r) => DAY.exec(cell(r, 'date'))).filter(Boolean);
+  const monthFirst = days.some((d) => d[2] > 12) && !days.some((d) => d[1] > 12);
+  const dateOf = (v) => {
+    const d = DAY.exec(v);
+    if (!d) return toDate(v);
+    const [day, month] = monthFirst ? [d[2], d[1]] : [d[1], d[2]];
+    return toDate(`${day}.${month}.${d[3].length === 2 ? `20${d[3]}` : d[3]}`);
+  };
+  const sets = {}, skipped = [];
+  let income = 0;
+  body.forEach((r, i) => {
+    if (!r.some(Boolean)) return;
+    const title = cell(r, 'title').replace(/\s+/g, ' ').replace(/^'(?=[=+\-@])/, '').slice(0, 80).trim();
+    if (amounts[i] === null && !cell(r, 'date')) return; // Fuß- und Summenzeilen
+    if (bank && amounts[i] > 0) { income++; return; }
+    const amount = Math.abs(amounts[i] ?? 0);
+    const date = map.date >= 0 ? dateOf(cell(r, 'date')) : today;
+    const cur = (cell(r, 'currency').toUpperCase().replace('€', 'EUR')) || currency;
+    const by = index(map.payer >= 0 ? cell(r, 'payer') : payer);
+    const names = namesIn(cell(r, 'forWhom'));
+    const who = names.length ? names.map(index) : people.map((_, n) => String(n));
+    if (!amount || !date || !CURRENCIES.includes(cur) || by === null || who.includes(null)) { skipped.push(title || `Zeile ${i + 1}`); return; }
+    const category = cell(r, 'category');
+    const base = { amount, date, paidBy: by };
+    let entry;
+    if (PAYMENT.test(category) && who.length === 1 && who[0] !== by) entry = { ...base, type: 'payment', to: who[0] };
+    else {
+      let parts = allocate(amount, Object.fromEntries(who.map((id) => [id, 1])), `${date}${title}${amount}`);
+      if (cell(r, 'split')) {
+        const own = cell(r, 'split').split(/[;|/]/).map((v) => looseAmount(v));
+        if (own.length !== who.length || own.some((v) => v === null || v < 0) || own.reduce((a, b) => a + b, 0) !== amount) { skipped.push(title || `Zeile ${i + 1}`); return; }
+        parts = Object.fromEntries(who.map((id, n) => [id, own[n]]).filter(([, v]) => v));
+      }
+      entry = { ...base, type: 'expense', parts, title: title || 'Ausgabe', category: categoryOf(category, title) };
+    }
+    (sets[cur] ??= []).push(entry);
+  });
+  return { people, skipped, income, sets: Object.entries(sets).map(([cur, entries]) => ({ currency: cur, entries, net: netOf(people, entries), matches: null })) };
+}
+
+/** Behält nur die angekreuzten Buchungen und rechnet die Salden neu. */
+export function pickEntries(file, keep) {
+  return { ...file, sets: file.sets.map((s, i) => { const entries = s.entries.filter((_, n) => keep(i, n)); return { ...s, entries, net: netOf(file.people, entries) }; }).filter((s) => s.entries.length) };
 }
 
 const fingerprint = (e, name) => JSON.stringify([

@@ -160,7 +160,7 @@ const welcome = () => html`<section class="empty">
   <div class="row"><button class="btn primary" data-do="new-group">${icon('plus')}Gruppe anlegen</button>
   <button class="btn" data-do="demo">Beispiel ansehen</button>
   <button class="btn quiet" data-do="open-link">Einladungslink einfügen</button>
-  <button class="btn quiet" data-do="import-csv">Aus Splitwise importieren</button></div>
+  <button class="btn quiet" data-do="import-csv">Daten importieren</button></div>
 </section>`;
 
 function expensesTab(g) {
@@ -718,8 +718,8 @@ function settingsSheet() {
     ${Object.keys(state.cloud).length > 0 && html`<p class="hint">Die Datei enthält auch die Zugänge zu deinen geteilten Gruppen. Behalte sie für dich.</p>`}
     <div class="actions"><label class="btn">${icon('upload')}Einspielen<input type="file" accept="application/json,.json" class="sr"></label>
     <button type="button" class="btn primary" id="export">${icon('download')}Sichern</button></div></section>
-    <section class="opt"><h3>Splitwise und Tabellen</h3><p class="hint">Importiert eine CSV-Datei aus Splitwise oder Quitt. Eine Gruppe exportierst du über ihr Zahnrad.</p>
-    <button type="button" class="btn wide" data-do="import-csv">${icon('upload')}CSV importieren</button></section>`);
+    <section class="opt"><h3>Import und Export</h3><p class="hint">Importiert Ausgaben aus Splitwise, anderen Apps, Excel oder einem Kontoauszug als CSV-Datei. Eine Gruppe exportierst du über ihr Zahnrad.</p>
+    <button type="button" class="btn wide" data-do="import-csv">${icon('upload')}Daten importieren</button></section>`);
   $('#export').onclick = () => {
     download(`quitt-${today()}.json`, new Blob([JSON.stringify({ app: 'quitt', groups: state.groups, me: state.me, cloud: state.cloud }, null, 1)], { type: 'application/json' }));
     sheet.close();
@@ -753,12 +753,84 @@ const csvInput = $('#csv-file');
 csvInput.onchange = async () => {
   const [file] = csvInput.files;
   if (!file) return;
-  try { importSheet(csv.parseCsv(csv.decodeText(await file.arrayBuffer()))); } catch (e) {
-    console.error(e);
-    toast('Diese Datei sieht nicht nach einem Export aus Splitwise oder Quitt aus.');
-  }
+  const bytes = await file.arrayBuffer();
   csvInput.value = ''; // dieselbe Datei darf noch einmal gewählt werden
+  if (/^(PK|\xD0\xCF)/.test(String.fromCharCode(...new Uint8Array(bytes.slice(0, 2))))) {
+    toast('Das ist eine Excel- oder Numbers-Datei. Speichere sie dort als CSV und wähle dann diese Datei.'); return;
+  }
+  const text = csv.decodeText(bytes);
+  let known = null;
+  try { known = csv.parseCsv(text); } catch { /* keine Splitwise- oder Quitt-Datei */ }
+  if (known?.sets.length) { importSheet(known); return; }
+  try { mapSheet(csv.inspect(text)); } catch { toast('In dieser Datei hat Quitt keine Tabelle mit Beträgen gefunden.'); }
 };
+
+/** Fremde Tabelle: Spalten zuordnen und sagen, wer dabei ist. */
+function mapSheet({ columns, body, map }) {
+  const fields = [['title', 'Beschreibung'], ['amount', 'Betrag'], ['date', 'Datum'], ['payer', 'Bezahlt von'], ['forWhom', 'Für wen'], ['split', 'Einzelbeträge'], ['category', 'Kategorie'], ['currency', 'Währung']];
+  const none = { title: 'Keine', date: 'Keine, heutiges Datum', payer: 'Keine, immer dieselbe Person', forWhom: 'Keine, immer alle', split: 'Keine, gleich geteilt', category: 'Keine, automatisch erkennen', currency: 'Keine, für alle gleich' };
+  const select = ([key, label]) => html`<label class="field"><span>${label}</span><select name="${key}">${none[key] && html`<option value="-1">${none[key]}</option>`}${columns.map((c, i) => html`<option value="${i}" ${map[key] === i && new Safe('selected')}>${c.name}${c.sample && ` (${c.sample})`}</option>`)}</select></label>`;
+  const form = openSheet('Spalten zuordnen', html`
+    <p class="hint">Quitt hat ${body.length} Zeilen gefunden und die Spalten vorgeschlagen. In Klammern steht jeweils ein Beispiel.</p>
+    ${fields.slice(0, 4).map(select)}
+    <details ${['forWhom', 'split', 'category', 'currency'].some((k) => map[k] >= 0) && new Safe('open')}><summary>Weitere Spalten</summary><div>${fields.slice(4).map(select)}</div></details>
+    <label class="field" id="one-cur"><span>Währung der Beträge</span><select name="cur">${L.CURRENCIES.map((c) => html`<option>${c}</option>`)}</select></label>
+    <label class="field"><span>Wer teilt sich die Ausgaben?</span><input name="people" autocomplete="off" placeholder="Alle Namen, mit Komma getrennt"></label>
+    <label class="field" id="one-payer"><span>Wer hat bezahlt?</span><input name="who" autocomplete="off" maxlength="40" placeholder="Name"></label>
+    ${errorBox}<div class="actions"><button type="button" class="btn primary" id="next">Weiter</button></div>`);
+  const chosen = () => Object.fromEntries(fields.map(([k]) => [k, Number(form[k].value)]));
+  let typed = false;
+  const refresh = () => {
+    const m = chosen();
+    $('#one-payer', form).hidden = m.payer >= 0;
+    $('#one-cur', form).hidden = m.currency >= 0;
+    if (!typed) form.people.value = csv.peopleIn(body, m).slice(0, 30).join(', ');
+  };
+  form.addEventListener('input', (e) => {
+    if (e.target === form.people) typed = true;
+    $('.error', form).textContent = '';
+    refresh();
+  });
+  refresh();
+  const next = () => {
+    const m = chosen(), people = form.people.value.split(',').map((s) => s.trim().slice(0, 40)).filter(Boolean), payer = form.who.value.trim();
+    if (m.amount === m.title || m.amount === m.date) { showError('Der Betrag braucht eine eigene Spalte.'); return; }
+    if (!people.length) { form.people.focus(); showError('Trag die Namen aller ein, die sich die Ausgaben teilen.'); return; }
+    if (m.payer < 0 && !people.some((p) => p.toLowerCase() === payer.toLowerCase())) { form.who.focus(); showError('Trag ein, wer bezahlt hat. Der Name muss auch oben in der Liste stehen.'); return; }
+    const file = csv.parseList({ body, map: m, people, payer, currency: form.cur.value, today: today() });
+    if (!file.sets.length) { showError('Mit dieser Zuordnung lässt sich keine Zeile lesen. Prüfe vor allem Betrag, Datum und Bezahlt von.'); return; }
+    pickSheet(file);
+  };
+  $('#next', form).onclick = next;
+  form.onsubmit = (e) => { e.preventDefault(); next(); };
+}
+
+/** Auswahl, welche Zeilen übernommen werden – vor allem für Kontoauszüge. */
+function pickSheet(file) {
+  const form = openSheet('Was gehört dazu?', html`
+    ${file.income > 0 && html`<p class="hint">Die Datei enthält Eingänge und Ausgaben, wie ein Kontoauszug. Quitt übernimmt nur die Ausgaben, ${file.income === 1 ? '1 Eingang bleibt' : `${file.income} Eingänge bleiben`} weg.</p>`}
+    ${file.skipped.length > 0 && html`<p class="hint minus">Nicht lesbar: ${file.skipped.slice(0, 5).join(', ')}${file.skipped.length > 5 && ` und ${file.skipped.length - 5} weitere`}</p>`}
+    <label class="all"><input type="checkbox" id="all" checked><span>Alle auswählen</span></label>
+    <ul class="split picks">${file.sets.map((s, i) => s.entries.map((e, n) => html`<li><label><input type="checkbox" data-pick="${i}-${n}" checked><span class="nm">${e.type === 'payment' ? 'Rückzahlung' : e.title}<small>${new Date(`${e.date}T12:00`).toLocaleDateString('de-DE')}, ${file.people[e.paidBy]}</small></span><b class="num">${money(e.amount, s.currency)}</b></label></li>`))}</ul>
+    <div class="actions"><button type="button" class="btn primary" id="next"></button></div>`);
+  const boxes = $$('[data-pick]', form), btn = $('#next', form), all = $('#all', form);
+  const refresh = () => {
+    const n = boxes.filter((b) => b.checked).length;
+    btn.disabled = !n;
+    btn.textContent = n === 1 ? 'Weiter mit 1 Buchung' : `Weiter mit ${n} Buchungen`;
+    all.checked = n === boxes.length;
+    all.indeterminate = n > 0 && n < boxes.length;
+  };
+  all.onchange = () => { for (const b of boxes) b.checked = all.checked; refresh(); };
+  form.addEventListener('change', refresh);
+  refresh();
+  const next = () => {
+    const keep = new Set(boxes.filter((b) => b.checked).map((b) => b.dataset.pick));
+    if (keep.size) importSheet(csv.pickEntries(file, (i, n) => keep.has(`${i}-${n}`)));
+  };
+  btn.onclick = next;
+  form.onsubmit = (e) => { e.preventDefault(); next(); };
+}
 
 function importSheet(file) {
   const { people, sets, skipped } = file;
@@ -766,14 +838,14 @@ function importSheet(file) {
   const lowNames = people.map((p) => p.toLowerCase());
   const targets = sets.length > 1 ? [] : groupList().filter((g) => g.currency === sets[0].currency && L.membersOf(g).some((m) => lowNames.includes(m.name.toLowerCase())));
   const total = sets.reduce((s, x) => s + x.entries.length, 0);
-  const form = openSheet('CSV importieren', html`
+  const form = openSheet('Daten importieren', html`
     <p><strong>${total === 1 ? '1 Buchung' : `${total} Buchungen`}</strong> von ${people.length} Personen gefunden.</p>
     ${skipped.length > 0 && html`<p class="error">${skipped.length === 1 ? '1 Zeile ist' : `${skipped.length} Zeilen sind`} nicht lesbar und ${skipped.length === 1 ? 'fehlt' : 'fehlen'} im Import: ${skipped.slice(0, 5).join(', ')}${skipped.length > 5 && ' …'}</p>`}
     ${sets.map((s) => html`<section class="opt"><h3>Salden in ${s.currency}</h3><ul class="nets">${people.map((p, i) => s.net[i] !== 0 && html`<li><span>${p}</span><b class="num ${s.net[i] > 0 ? 'plus' : 'minus'}">${s.net[i] > 0 ? '+' : '−'}${money(Math.abs(s.net[i]), s.currency)}</b></li>`)}</ul>
       ${s.matches !== null && html`<p class="hint">${s.matches ? 'Stimmt mit der Gesamtbilanz in der Datei überein.' : 'Achtung: Weicht von der Gesamtbilanz in der Datei ab.'}</p>`}</section>`)}
     ${targets.length > 0 && html`<label class="field"><span>Ziel</span><select name="target"><option value="">Neue Gruppe</option>${targets.map((g) => html`<option value="${g.id}">Ergänzen: ${g.name}</option>`)}</select></label>`}
     <p class="hint" id="plan" aria-live="polite"></p>
-    <div id="fresh"><label class="field"><span>Name der Gruppe</span><input name="name" maxlength="50" autocomplete="off" value="${people.length < 4 ? people.join(' & ').slice(0, 50) : 'Splitwise'}"></label>
+    <div id="fresh"><label class="field"><span>Name der Gruppe</span><input name="name" maxlength="50" autocomplete="off" value="${people.length < 4 ? people.join(' & ').slice(0, 50) : ''}" placeholder="z. B. WG, Urlaub"></label>
     <fieldset><legend>Wer bist du?</legend><div class="chips">${people.map((p, i) => html`<label class="chip"><input type="radio" name="me" value="${i}"><span class="av c${i % 8 + 1}" aria-hidden="true">${[...p].slice(0, 2).join('')}</span><span>${p}</span></label>`)}</div></fieldset></div>
     ${errorBox}<div class="actions"><button class="btn primary">Importieren</button></div>`,
   (f) => {
