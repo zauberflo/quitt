@@ -1,7 +1,7 @@
 // Reine Rechenlogik – ohne DOM, damit sie sich mit `npm test` prüfen lässt.
 // Alle Beträge sind ganze Cent.
 
-export const CURRENCIES = ['EUR', 'CHF', 'USD', 'GBP', 'DKK', 'SEK', 'NOK', 'PLN', 'CZK', 'TRY'];
+export const CURRENCIES = ['EUR', 'CHF', 'USD', 'GBP', 'DKK', 'SEK', 'NOK', 'PLN', 'CZK', 'TRY', 'HUF', 'RON', 'EGP', 'THB', 'AUD', 'CAD'];
 export const MODES = ['equal', 'exact', 'percent', 'shares'];
 export const CATEGORIES = {
   food: 'Essen & Trinken', groceries: 'Einkauf', home: 'Wohnen', transport: 'Unterwegs',

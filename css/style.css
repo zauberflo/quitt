@@ -164,6 +164,8 @@ input::placeholder { color: var(--muted); opacity: .8; }
 #toast.on { opacity: 1; transform: translate(-50%, 0); pointer-events: auto; visibility: visible; } #toast button { color: #F6C62F; font-weight: 700; min-height: 32px; }
 
 .btn.quiet { background: none; color: var(--muted); } .btn.quiet:hover { background: var(--sunk); } .btn.quiet.danger { color: var(--minus); }
+[hidden] { display: none !important; }
+#fresh { display: grid; gap: 20px; } .nets li { display: flex; justify-content: space-between; gap: 12px; padding: 6px 0; }
 .stack { display: grid; gap: 4px; }
 .opt { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; } .opt + .opt { border-top: 1px solid var(--line); padding-top: 20px; } .opt h3 { margin: 0; font: 700 1.1rem/1.2 var(--display); }
 #lock { width: 100vw; height: 100dvh; max-height: none; border-radius: 0; margin: 0; background: var(--bg); } #lock::backdrop { background: var(--bg); }

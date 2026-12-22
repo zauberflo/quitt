@@ -2,6 +2,7 @@ import * as L from './logic.js';
 import { ICONS } from './icons.js';
 import * as sync from './sync.js';
 import { isSecret, newSecret } from './room.js';
+import * as csv from './csv.js';
 import * as lock from './lock.js';
 import { state, load, save, wipe, absorb, upsert, onExternalChange } from './store.js';
 
@@ -158,7 +159,8 @@ const welcome = () => html`<section class="empty">
   <p>Leg eine Gruppe an, trag Ausgaben ein, und Quitt rechnet aus, wer wem was schuldet. Ohne Konto, ohne Werbung.</p>
   <div class="row"><button class="btn primary" data-do="new-group">${icon('plus')}Gruppe anlegen</button>
   <button class="btn" data-do="demo">Beispiel ansehen</button>
-  <button class="btn quiet" data-do="open-link">Einladungslink einfügen</button></div>
+  <button class="btn quiet" data-do="open-link">Einladungslink einfügen</button>
+  <button class="btn quiet" data-do="import-csv">Aus Splitwise importieren</button></div>
 </section>`;
 
 function expensesTab(g) {
@@ -442,7 +444,8 @@ function groupSheet(g) {
       <button type="button" class="btn small" id="add-person">${icon('plus')}Person</button></fieldset>
     <label class="field"><span>Währung</span><select name="currency">${L.CURRENCIES.map((c) => html`<option ${c === (g?.currency ?? 'EUR') && new Safe('selected')}>${c}</option>`)}</select></label>
     ${errorBox}
-    <div class="actions">${g && html`<button type="button" class="btn danger" data-do="remove-group">${icon('trash-2')}Entfernen</button>`}<button class="btn primary">${g ? 'Speichern' : 'Gruppe anlegen'}</button></div>`,
+    <div class="actions">${g && html`<button type="button" class="btn danger" data-do="remove-group">${icon('trash-2')}Entfernen</button>`}<button class="btn primary">${g ? 'Speichern' : 'Gruppe anlegen'}</button></div>
+    ${g && html`<button type="button" class="btn quiet" data-do="export-csv">${icon('download')}Als Tabelle exportieren (CSV)</button>`}`,
   (f) => {
     const name = f.name.value.trim();
     if (!name) { f.name.focus(); return 'Wie soll die Gruppe heißen?'; }
@@ -709,13 +712,11 @@ function settingsSheet() {
     <section class="opt"><h3>Datensicherung</h3><p>Deine Gruppen liegen in diesem Browser. Löschst du seine Daten, sind sie hier weg. Eine Sicherung schützt davor.</p>
     ${Object.keys(state.cloud).length > 0 && html`<p class="hint">Die Datei enthält auch die Zugänge zu deinen geteilten Gruppen. Behalte sie für dich.</p>`}
     <div class="actions"><label class="btn">${icon('upload')}Einspielen<input type="file" accept="application/json,.json" class="sr"></label>
-    <button type="button" class="btn primary" id="export">${icon('download')}Sichern</button></div></section>`);
+    <button type="button" class="btn primary" id="export">${icon('download')}Sichern</button></div></section>
+    <section class="opt"><h3>Splitwise und Tabellen</h3><p class="hint">Importiert eine CSV-Datei aus Splitwise oder Quitt. Eine Gruppe exportierst du über ihr Zahnrad.</p>
+    <button type="button" class="btn wide" data-do="import-csv">${icon('upload')}CSV importieren</button></section>`);
   $('#export').onclick = () => {
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(new Blob([JSON.stringify({ app: 'quitt', groups: state.groups, me: state.me, cloud: state.cloud }, null, 1)], { type: 'application/json' }));
-    a.download = `quitt-${today()}.json`;
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+    download(`quitt-${today()}.json`, new Blob([JSON.stringify({ app: 'quitt', groups: state.groups, me: state.me, cloud: state.cloud }, null, 1)], { type: 'application/json' }));
     sheet.close();
   };
   $('input[type=file]', sheet).onchange = async (e) => {
@@ -731,6 +732,86 @@ function settingsSheet() {
       toast(groups.length === 1 ? '1 Gruppe eingespielt' : `${groups.length} Gruppen eingespielt`);
     } catch { toast('Diese Datei ist keine Quitt-Sicherung.'); }
   };
+}
+
+function download(name, blob) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+}
+
+/* ---------- CSV ---------- */
+
+const csvInput = $('#csv-file');
+csvInput.onchange = async () => {
+  const [file] = csvInput.files;
+  if (!file) return;
+  try { importSheet(csv.parseCsv(csv.decodeText(await file.arrayBuffer()))); } catch (e) {
+    console.error(e);
+    toast('Diese Datei sieht nicht nach einem Export aus Splitwise oder Quitt aus.');
+  }
+  csvInput.value = ''; // dieselbe Datei darf noch einmal gewählt werden
+};
+
+function importSheet(file) {
+  const { people, sets, skipped } = file;
+  if (!sets.length) { toast('In dieser Datei stehen keine Buchungen, die Quitt lesen kann.'); return; }
+  const lowNames = people.map((p) => p.toLowerCase());
+  const targets = sets.length > 1 ? [] : groupList().filter((g) => g.currency === sets[0].currency && L.membersOf(g).some((m) => lowNames.includes(m.name.toLowerCase())));
+  const total = sets.reduce((s, x) => s + x.entries.length, 0);
+  const form = openSheet('CSV importieren', html`
+    <p><strong>${total === 1 ? '1 Buchung' : `${total} Buchungen`}</strong> von ${people.length} Personen gefunden.</p>
+    ${skipped.length > 0 && html`<p class="error">${skipped.length === 1 ? '1 Zeile ist' : `${skipped.length} Zeilen sind`} nicht lesbar und ${skipped.length === 1 ? 'fehlt' : 'fehlen'} im Import: ${skipped.slice(0, 5).join(', ')}${skipped.length > 5 && ' …'}</p>`}
+    ${sets.map((s) => html`<section class="opt"><h3>Salden in ${s.currency}</h3><ul class="nets">${people.map((p, i) => s.net[i] !== 0 && html`<li><span>${p}</span><b class="num ${s.net[i] > 0 ? 'plus' : 'minus'}">${s.net[i] > 0 ? '+' : '−'}${money(Math.abs(s.net[i]), s.currency)}</b></li>`)}</ul>
+      ${s.matches !== null && html`<p class="hint">${s.matches ? 'Stimmt mit der Gesamtbilanz in der Datei überein.' : 'Achtung: Weicht von der Gesamtbilanz in der Datei ab.'}</p>`}</section>`)}
+    ${targets.length > 0 && html`<label class="field"><span>Ziel</span><select name="target"><option value="">Neue Gruppe</option>${targets.map((g) => html`<option value="${g.id}">Ergänzen: ${g.name}</option>`)}</select></label>`}
+    <p class="hint" id="plan" aria-live="polite"></p>
+    <div id="fresh"><label class="field"><span>Name der Gruppe</span><input name="name" maxlength="50" autocomplete="off" value="${people.length < 4 ? people.join(' & ').slice(0, 50) : 'Splitwise'}"></label>
+    <fieldset><legend>Wer bist du?</legend><div class="chips">${people.map((p, i) => html`<label class="chip"><input type="radio" name="me" value="${i}"><span class="av c${i % 8 + 1}" aria-hidden="true">${[...p].slice(0, 2).join('')}</span><span>${p}</span></label>`)}</div></fieldset></div>
+    ${errorBox}<div class="actions"><button class="btn primary">Importieren</button></div>`,
+  (f) => {
+    const target = state.groups[f.target?.value];
+    if (target) {
+      const p = csv.plan(people, sets[0], target);
+      absorb(L.sanitizeGroup({ ...target, members: [...target.members, ...p.members.map((m) => ({ ...m, updatedAt: Date.now() }))], entries: [...target.entries, ...p.entries] }));
+      commit();
+      location.hash = `#/g/${target.id}`;
+      toast(p.entries.length ? `${p.entries.length === 1 ? '1 neue Buchung' : `${p.entries.length} neue Buchungen`} ergänzt` : 'Nichts Neues in dieser Datei');
+      return;
+    }
+    const name = f.name.value.trim(), me = new FormData(f).get('me');
+    if (!name) { f.name.focus(); return 'Wie soll die Gruppe heißen?'; }
+    if (me === null) return 'Wähle aus, wer du bist.';
+    let first;
+    for (const s of sets) {
+      const p = csv.plan(people, s), now = Date.now(), id = L.uid();
+      state.groups[id] = L.sanitizeGroup({
+        id, name: sets.length > 1 ? `${name} (${s.currency})` : name, currency: s.currency, updatedAt: now,
+        theme: L.THEMES[Object.keys(state.groups).length % L.THEMES.length],
+        members: p.members.map((m) => ({ ...m, updatedAt: now })), entries: p.entries,
+      });
+      state.me[id] = p.ids[me];
+      first ??= id;
+    }
+    commit();
+    location.hash = `#/g/${first}`;
+    toast(`${total === 1 ? '1 Buchung' : `${total} Buchungen`} importiert`);
+  });
+  if (form.target) {
+    form.target.onchange = () => {
+      const g = state.groups[form.target.value];
+      $('#fresh').hidden = !!g;
+      if (!g) { $('#plan').textContent = ''; return; }
+      const p = csv.plan(people, sets[0], g);
+      $('#plan').textContent = `${p.entries.length} neu, ${p.known} schon vorhanden.${p.members.length ? ` Neue Personen: ${p.members.map((m) => m.name).join(', ')}.` : ''}`;
+    };
+  }
+}
+
+function exportCsv(g) {
+  download(`${g.name.replace(/[^\p{L}\p{N} _-]/gu, '').trim() || 'Quitt'} ${today()}.csv`, new Blob([csv.toCsv(g)], { type: 'text/csv;charset=utf-8' }));
 }
 
 function demo() {
@@ -762,7 +843,7 @@ function demo() {
 
 const actions = {
   close: () => sheet.close(),
-  demo, settings: settingsSheet, pin: pinSheet, 'open-link': () => openLinkSheet(),
+  demo, settings: settingsSheet, pin: pinSheet, 'import-csv': () => csvInput.click(), 'export-csv': exportCsv, 'open-link': () => openLinkSheet(),
   'new-group': () => groupSheet(),
   'edit-group': (g) => groupSheet(g),
   share: shareSheet,

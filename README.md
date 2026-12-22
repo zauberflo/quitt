@@ -46,6 +46,12 @@ Am iPhone speichern Safari und die App auf dem Home-Bildschirm getrennt. Dort hi
 
 In den Einstellungen auf der Startseite lässt sich eine PIN einrichten. Sie ist ein Sichtschutz und verschlüsselt die Daten auf dem Gerät nicht. Dort lässt sich auch alles als Datei sichern und wieder einspielen.
 
+## Umzug von Splitwise, Import und Export
+
+**Import:** Die Gruppe in Splitwise auf der Website als CSV exportieren und die Datei in Quitt über **Einstellungen → CSV importieren** öffnen. Quitt zeigt vorher die Salden und vergleicht sie mit der Gesamtbilanz der Datei. Beim Ergänzen einer vorhandenen Gruppe kommen nur Buchungen dazu, die dort noch fehlen. Wurde eine Buchung nach dem Import geändert, gilt die alte Fassung in der Datei als neu.
+
+**Export:** In den Einstellungen einer Gruppe über **Als Tabelle exportieren**. Die Datei öffnet sich in Excel und Numbers und lässt sich wieder importieren.
+
 ## Entwickeln
 
 Reines HTML, CSS und JavaScript, kein Build-Schritt.
@@ -61,6 +67,7 @@ npm test    # Tests der Rechenlogik (Node 22)
 | `js/store.js` | Speichern im Browser |
 | `js/room.js` | Verschlüsselung für den Abgleich |
 | `js/sync.js` | Live-Abgleich über Firestore |
+| `js/csv.js` | CSV-Import und -Export |
 | `js/lock.js` | Optionale PIN |
 | `js/app.js` | Oberfläche |
 | `firestore.rules` | Zugriffsregeln der Datenbank |
