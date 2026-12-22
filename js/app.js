@@ -4,7 +4,7 @@ import * as sync from './sync.js';
 import { isSecret, newSecret } from './room.js';
 import * as csv from './csv.js';
 import * as lock from './lock.js';
-import { state, load, save, wipe, absorb, upsert, onExternalChange } from './store.js';
+import { state, sample, load, save, wipe, absorb, upsert, onExternalChange } from './store.js';
 
 /* ---------- Kleine Helfer ---------- */
 
@@ -141,7 +141,7 @@ function renderSide(current) {
   }
   const open = Object.entries(per).filter(([, v]) => v);
   return html`
-    <header class="brand"><a href="#/">${LOGO}<span>Quitt</span></a>
+    <header class="brand"><button data-do="home" aria-label="Quitt, zur Startseite">${LOGO}<span>Quitt</span></button>
       <button class="icon-btn" data-do="settings" aria-label="Einstellungen">${icon('settings')}</button></header>
     ${groups.length > 0 && html`<section class="total">
       <h2>Unterm Strich</h2>
@@ -232,10 +232,10 @@ function renderGroup(g, tab) {
   if (!TABS[tab]) tab = 'ausgaben';
   const b = balanceWords(g, L.balances(g));
   return html`<header class="hero t-${g.theme}">
-      <div class="bar-top"><a class="icon-btn back" href="#/" aria-label="Alle Gruppen">${icon('arrow-left')}</a><span class="gap"></span><span id="live" class="${sync.status(g.id)}" role="status">${liveText(g.id)}</span>
+      <div class="bar-top"><button class="back" data-do="home">${icon('arrow-left')}Startseite</button><span class="gap"></span><span id="live" class="${sync.status(g.id)}" role="status">${liveText(g.id)}</span>
         <button class="icon-btn" data-do="share" aria-label="Gruppe teilen">${icon('share-2')}</button>
         <button class="icon-btn" data-do="edit-group" aria-label="Gruppe bearbeiten">${icon('settings')}</button></div>
-      <h1>${g.name}</h1>
+      <h1>${g.name}</h1>${g.id === sample.id && html`<p class="sample">Beispiel zum Ausprobieren. Es wird nicht gespeichert.</p>`}
       <div class="hero-foot">
         ${state.me[g.id] ? html`<p>${b.text}${b.amount && html`<strong>${b.amount}</strong>`}</p>` : html`<p><button class="btn small" data-do="edit-group">Wer bist du?</button></p>`}
         <span class="avs">${L.membersOf(g).slice(0, 7).map((m) => avatar(g, m.id))}</span></div>
@@ -248,6 +248,10 @@ function renderGroup(g, tab) {
 let lastView = '';
 function render() {
   const { g, tab } = route();
+  if (sample.id && g?.id !== sample.id) { // Beispiel verlassen: weg damit
+    delete state.groups[sample.id]; delete state.me[sample.id];
+    sample.id = null;
+  }
   $('#side').innerHTML = renderSide(g);
   $('#main').innerHTML = g ? renderGroup(g, tab)
     : Object.keys(state.groups).length ? html`<section class="empty pick">${WHOLE}<h1>Wer war dran?</h1><p>Wähl links eine Gruppe aus.</p></section>` : welcome();
@@ -494,6 +498,7 @@ function groupSheet(g) {
 /* ---------- Teilen & Übernehmen ---------- */
 
 async function shareSheet(g) {
+  if (g.id === sample.id) { toast('Das Beispiel lässt sich nicht teilen. Leg dafür eine eigene Gruppe an.'); return; }
   if (sync.enabled) return liveSheet(g);
   const url = `${location.origin}${location.pathname}#teilen=${await L.encodeGroup(g)}`;
   openSheet('Gruppe teilen', html`
@@ -834,16 +839,19 @@ function demo() {
       { id: L.uid(), type: 'payment', amount: 5000, paidBy: d.id, to: b.id, date: day(2), updatedAt: now },
     ],
   };
+  sample.id = g.id;
   state.groups[g.id] = g; state.me[g.id] = a.id;
-  commit();
-  location.hash = `#/g/${g.id}`;
+  history.pushState(null, '', `#/g/${g.id}`);
+  render();
 }
 
 /* ---------- Aktionen ---------- */
 
 const actions = {
   close: () => sheet.close(),
-  demo, settings: settingsSheet, pin: pinSheet, 'import-csv': () => csvInput.click(), 'export-csv': exportCsv, 'open-link': () => openLinkSheet(),
+  demo,
+  home: () => { if (route().g) history.pushState(null, '', '#/'); render(); },
+  settings: settingsSheet, pin: pinSheet, 'import-csv': () => csvInput.click(), 'export-csv': exportCsv, 'open-link': () => openLinkSheet(),
   'new-group': () => groupSheet(),
   'edit-group': (g) => groupSheet(g),
   share: shareSheet,
@@ -863,6 +871,7 @@ const actions = {
     });
   },
   'remove-group': (g) => {
+    if (g.id === sample.id) { sheet.close(); actions.home(); return; }
     const me = state.me[g.id], secret = state.cloud[g.id];
     sync.disconnect(g.id);
     delete state.groups[g.id]; delete state.me[g.id]; delete state.cloud[g.id];
@@ -892,8 +901,11 @@ let started = false;
 function start() {
   started = true;
   addEventListener('hashchange', onRoute);
+  addEventListener('popstate', onRoute);
   onExternalChange(() => { if (sheet.open) sheet.close(); render(); syncAll(); });
   load();
+  // Immer auf der Startseite beginnen, außer jemand öffnet einen Einladungslink.
+  if (location.hash.startsWith('#/g/')) history.replaceState(null, '', '#/');
   onRoute();
   syncAll();
   navigator.storage?.persist?.();

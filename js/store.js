@@ -7,6 +7,14 @@ import { isSecret } from './room.js';
 const KEY = 'quitt.v1';
 export const state = { groups: {}, me: {}, cloud: {} };
 
+/** Kennung der Beispielgruppe. Sie wird nie gespeichert. */
+export const sample = { id: null };
+
+// Frühere Versionen haben das Beispiel gespeichert. Nur die unveränderte Fassung entfernen.
+const OLD_SAMPLE = 'Abendessen am Tejo|Fado-Abend|Ferienwohnung Alfama|Mietwagen nach Sintra|Pastéis de Belém|Tram & Metro|Wocheneinkauf|undefined';
+const isOldSample = (g) => g.name === 'Lissabon' && g.members.map((m) => m.name).join() === 'Mia,Jonas,Leyla,Tom'
+  && g.entries.every((e) => !e.deleted) && g.entries.map((e) => String(e.title)).sort().join('|') === OLD_SAMPLE;
+
 export function load() {
   state.groups = {}; state.me = {}; state.cloud = {};
   const raw = localStorage.getItem(KEY);
@@ -17,13 +25,14 @@ export function load() {
     return;
   }
   for (const g of Object.values(data.groups ?? {})) {
-    try { const c = sanitizeGroup(g); state.groups[c.id] = c; } catch { /* unlesbare Gruppe überspringen */ }
+    try { const c = sanitizeGroup(g); if (!data.cloud?.[c.id] && isOldSample(c)) continue; state.groups[c.id] = c; } catch { /* unlesbare Gruppe überspringen */ }
   }
   Object.assign(state.me, data.me);
   for (const [id, s] of Object.entries(data.cloud ?? {})) if (state.groups[id] && isSecret(s)) state.cloud[id] = s;
 }
 export function save() {
-  localStorage.setItem(KEY, JSON.stringify({ groups: state.groups, me: state.me, cloud: state.cloud }));
+  const { [sample.id]: _, ...groups } = state.groups;
+  localStorage.setItem(KEY, JSON.stringify({ groups, me: state.me, cloud: state.cloud }));
 }
 export function wipe() {
   localStorage.removeItem(KEY);
