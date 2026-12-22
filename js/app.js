@@ -46,6 +46,11 @@ const isMe = (g, id) => state.me[g.id] === id;
 const who = (g, id) => (isMe(g, id) ? 'Du' : nameOf(g, id));
 const avatar = (g, id) => html`<span class="av c${colorOf(g, id)}" aria-hidden="true">${[...nameOf(g, id)].slice(0, 2).join('')}</span>`;
 
+function avatars(g, max = 5) {
+  const ms = L.membersOf(g), shown = ms.length > max ? max - 1 : max;
+  return html`<span class="avs">${ms.slice(0, shown).map((m) => avatar(g, m.id))}${ms.length > shown && html`<span class="more">+${ms.length - shown}</span>`}</span>`;
+}
+
 const LOGO = new Safe('<svg class="logo" viewBox="6 4 50 52" aria-hidden="true"><path d="M30 35V16a19 19 0 1 0 19 19z" class="q1"/><path d="M35 30V13a17 17 0 0 1 17 17z" class="q2"/><path d="M29 12c-1-5-6-7-11-6 1 5 5 8 11 6z" class="q3"/></svg>');
 const WHOLE = new Safe('<svg class="whole" viewBox="0 0 120 120" aria-hidden="true"><circle cx="60" cy="68" r="42" class="q1"/><path d="M60 28c0-9 3-15 9-19" class="stem"/><path d="M58 22C52 8 38 4 24 9c5 14 19 20 34 13z" class="q3"/><path d="M46 70q14 15 28 0" class="smile"/><circle cx="46" cy="58" r="3"/><circle cx="74" cy="58" r="3"/></svg>');
 
@@ -143,10 +148,9 @@ function clearFresh(gid) {
 function groupCard(g, current) {
   const fresh = freshCount(g);
   const b = balanceWords(g, L.balances(g));
-  const ms = L.membersOf(g);
   return html`<a class="card t-${g.theme}" href="#/g/${g.id}" ${current?.id === g.id && new Safe('aria-current="page"')}>
-    <span class="card-name">${g.name}</span>${fresh > 0 && html`<span class="news">${fresh} neu</span>`}
-    <span class="avs">${ms.slice(0, 5).map((m) => avatar(g, m.id))}${ms.length > 5 && html`<span class="more">+${ms.length - 5}</span>`}</span>
+    <span class="card-top"><span class="card-name">${g.name}</span>${fresh > 0 && html`<span class="news">${fresh} neu</span>`}</span>
+    ${avatars(g)}
     <span class="card-bal ${b.cls}">${b.text}${b.amount && html` <b>${b.amount}</b>`}</span>
   </a>`;
 }
@@ -270,7 +274,7 @@ function renderGroup(g, tab) {
       ${periodText(g) && html`<p class="period">${icon('calendar')}${periodText(g)}</p>`}
       <div class="hero-foot">
         ${state.me[g.id] ? html`<p>${b.text}${b.amount && html`<strong>${b.amount}</strong>`}</p>` : html`<p><button class="btn small" data-do="edit-group">Wer bist du?</button></p>`}
-        <span class="avs">${L.membersOf(g).slice(0, 7).map((m) => avatar(g, m.id))}</span></div>
+        ${avatars(g)}</div>
     </header>
     <nav class="tabs" aria-label="Ansicht">${Object.entries(TABS).map(([k, [label]]) => html`<a href="#/g/${g.id}/${k}" ${k === tab && new Safe('aria-current="page"')}>${label}</a>`)}</nav>
     <div class="content">${TABS[tab][1](g)}</div>
