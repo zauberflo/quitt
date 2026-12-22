@@ -232,10 +232,10 @@ function renderGroup(g, tab) {
   if (!TABS[tab]) tab = 'ausgaben';
   const b = balanceWords(g, L.balances(g));
   return html`<header class="hero t-${g.theme}">
-      <div class="bar-top"><button class="back" data-do="home">${icon('arrow-left')}Startseite</button><span class="gap"></span><span id="live" class="${sync.status(g.id)}" role="status">${liveText(g.id)}</span>
+      <div class="bar-top"><button class="back" data-do="home">${icon('arrow-left')}Startseite</button><span class="gap"></span><span id="live" class="${sync.status(g.id)}" role="status">${liveText(g.id)}</span></div>
+      <div class="title"><h1>${g.name}</h1>
         <button class="icon-btn" data-do="share" aria-label="Gruppe teilen">${icon('share-2')}</button>
-        <button class="icon-btn" data-do="edit-group" aria-label="Gruppe bearbeiten">${icon('settings')}</button></div>
-      <h1>${g.name}</h1>${g.id === sample.id && html`<p class="sample">Beispiel zum Ausprobieren. Es wird nicht gespeichert.</p>`}
+        <button class="icon-btn" data-do="edit-group" aria-label="Gruppe bearbeiten">${icon('settings')}</button></div>${g.id === sample.id && html`<p class="sample">Beispiel zum Ausprobieren. Es wird nicht gespeichert.</p>`}
       <div class="hero-foot">
         ${state.me[g.id] ? html`<p>${b.text}${b.amount && html`<strong>${b.amount}</strong>`}</p>` : html`<p><button class="btn small" data-do="edit-group">Wer bist du?</button></p>`}
         <span class="avs">${L.membersOf(g).slice(0, 7).map((m) => avatar(g, m.id))}</span></div>
