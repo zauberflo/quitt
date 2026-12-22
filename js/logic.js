@@ -208,7 +208,8 @@ export function settlements(net) {
 /**
  * Wer sollte die nächste Rechnung übernehmen? `behind`: alle im Rückstand, der
  * größte zuerst. `bill`: so hoch müsste eine unter allen gleich geteilte
- * Rechnung sein, damit die erste Person danach bei null steht.
+ * Rechnung sein, damit die erste Person danach bei null steht. `tied`: alle, die
+ * weniger als einen Euro hinter ihr liegen, also praktisch gleichauf sind.
  */
 export function nextPayer(g) {
   const net = balances(g);
@@ -216,7 +217,7 @@ export function nextPayer(g) {
   const list = (sign) => active.filter((id) => net[id] * sign > 0).map((id) => ({ id, amount: Math.abs(net[id]) }))
     .sort((a, b) => b.amount - a.amount || (a.id < b.id ? -1 : 1));
   const behind = list(-1), n = active.length;
-  return { behind, ahead: list(1), bill: behind.length && n > 1 ? Math.round(behind[0].amount * n / (n - 1)) : 0 };
+  return { behind, tied: behind.filter((p) => behind[0].amount - p.amount < 100).map((p) => p.id), ahead: list(1), bill: behind.length && n > 1 ? Math.round(behind[0].amount * n / (n - 1)) : 0 };
 }
 
 export function categoryTotals(g) {
