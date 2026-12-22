@@ -1044,7 +1044,7 @@ function settingsSheet() {
     <button type="button" class="btn primary" id="export">${icon('download')}Sichern</button></div></section>
     <section class="opt"><h3>Import und Export</h3><p class="hint">Importiert Ausgaben aus Splitwise, anderen Apps, Excel oder einem Kontoauszug als CSV-Datei. Eine Gruppe exportierst du über ihr Zahnrad.</p>
     <button type="button" class="btn wide" data-do="import-csv">${icon('upload')}Daten importieren</button></section>
-    <p class="credit">Entwickler: Florian<a href="https://github.com/zauberflo/quitt" target="_blank" rel="noopener noreferrer">Quitt auf GitHub${icon('external-link')}</a></p>`);
+    <p class="credit">Entwickler: Florian Gabriel<a href="https://github.com/zauberflo/quitt" target="_blank" rel="noopener noreferrer">Quitt auf GitHub${icon('external-link')}</a></p>`);
   $('#export').onclick = () => {
     download(`quitt-${today()}.json`, new Blob([JSON.stringify({ app: 'quitt', groups: state.groups, me: state.me, cloud: state.cloud }, null, 1)], { type: 'application/json' }));
     sheet.close();
