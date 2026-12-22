@@ -12,7 +12,7 @@ Gemeinsame Ausgaben fair teilen: für WG, Urlaub oder den Abend zu viert. Ohne K
 - Eigene Kategorien je Gruppe, vorhandene umbenennen oder ausblenden
 - Suche nach Titel, Person, Kategorie, Betrag und Monat
 - Eingabezeitraum je Gruppe, etwa für die Dauer eines Urlaubs. Er verhindert Versehen, ändern kann ihn jeder in der Gruppe.
-- Auswertung nach Kategorie und Person
+- Auswertung nach Kategorie und Person, dazu „Wer ist dran?“ für die nächste Rechnung
 - Neue Einträge der anderen sind markiert, auf Wunsch mit Benachrichtigung
 - Hell und dunkel, Handy und Desktop, offline nutzbar und als App installierbar
 

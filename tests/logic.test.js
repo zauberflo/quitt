@@ -127,3 +127,14 @@ test('Reihenfolge der Personen ist überall gleich', () => {
   assert.deepEqual(ids([m('dddd', 1), m('cccc'), m('bbbb')]), ['bbbb', 'cccc', 'dddd']);
   assert.deepEqual(L.mergeGroups({ ...group([]), members: [m('zzzz', 1)] }, { ...group([]), members: [m('aaaa', 2)] }).members.map((x) => x.id), ['zzzz', 'aaaa']);
 });
+
+test('Wer ist dran: größter Rückstand, Rechnung gleicht genau aus', () => {
+  const g = group([exp({ amount: 9000 }), exp({ amount: 3000, paidBy: 'bene' })]);
+  const r = L.nextPayer(g);
+  assert.deepEqual(r, { behind: [{ id: 'cleo', amount: 4000 }, { id: 'bene', amount: 1000 }], ahead: [{ id: 'anna', amount: 5000 }], bill: 6000 });
+  g.entries.push(exp({ amount: r.bill, paidBy: 'cleo' }));
+  assert.equal(L.balances(g).cleo, 0);
+  assert.deepEqual(L.nextPayer(group([])), { behind: [], ahead: [], bill: 0 });
+  const gone = { ...group([exp({ amount: 9000 })]), members: M.map((m) => (m.id === 'bene' ? { ...m, deleted: true } : m)) };
+  assert.deepEqual(L.nextPayer(gone).behind.map((x) => x.id), ['cleo']);
+});

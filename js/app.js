@@ -243,6 +243,22 @@ function balancesTab(g) {
       <button class="btn wide" data-do="settle">${icon('handshake')}Rückzahlung eintragen</button></section>`;
 }
 
+function turnPanel(g) {
+  if (g.members.filter((m) => !m.deleted).length < 2) return '';
+  const { behind, ahead, bill } = L.nextPayer(g);
+  // Unter einem Euro lohnt sich kein Hinweis.
+  if (!behind.length || behind[0].amount < 100) {
+    return html`<section class="panel"><h2>Wer ist dran?</h2><p class="turn">Ihr seid ausgeglichen.</p><p class="hint">Die nächste Rechnung kann übernehmen, wer mag.</p></section>`;
+  }
+  const [first] = behind, me = isMe(g, first.id);
+  const about = money(bill >= 1000 ? Math.round(bill / 100) * 100 : bill, g.currency).replace(/,00(?=\D*$)/, '');
+  return html`<section class="panel"><h2>Wer ist dran?</h2>
+    <p class="turn">${avatar(g, first.id)}<span>${me ? 'Du bist' : `${nameOf(g, first.id)} ist`} am weitesten im Rückstand.</span></p>
+    <p class="hint">Mit einer gemeinsamen Rechnung von rund ${about} wär${me ? 'st du' : `e ${nameOf(g, first.id)}`} wieder ausgeglichen.</p>
+    <ul class="bars behind">${behind.map((p) => html`<li>${avatar(g, p.id)}<span class="lbl">${who(g, p.id)}</span><span class="num"><b>${money(p.amount, g.currency)}</b></span><span class="bar" aria-hidden="true"><i style="width:${(p.amount / first.amount * 100).toFixed(2)}%"></i></span></li>`)}</ul>
+    ${ahead.length > 0 && html`<p class="hint ahead">Im Plus: ${ahead.map((p) => `${who(g, p.id)} (+${money(p.amount, g.currency)})`).join(', ')}</p>`}</section>`;
+}
+
 function statsTab(g) {
   const cats = L.categoryTotals(g);
   const total = cats.reduce((s, [, v]) => s + v, 0);
@@ -253,7 +269,7 @@ function statsTab(g) {
     paid[e.paidBy] = (paid[e.paidBy] ?? 0) + e.amount;
     for (const [id, v] of Object.entries(L.sharesOf(e))) used[id] = (used[id] ?? 0) + v;
   }
-  return html`
+  return html`${turnPanel(g)}
     <section class="panel"><h2>Wofür</h2><p class="big">${money(total, g.currency)}</p><p class="hint">insgesamt ausgegeben, ohne Rückzahlungen</p>
       <ul class="bars">${cats.map(([c, v]) => html`<li><span class="cat">${icon(L.categoryInfo(g, c).icon)}</span><span class="lbl">${L.categoryInfo(g, c).name}</span>
         <span class="num"><b>${money(v, g.currency)}</b> <small>${v / total < 0.01 ? '< 1' : Math.round(v / total * 100)} %</small></span><span class="bar" aria-hidden="true"><i style="width:${(v / cats[0][1] * 100).toFixed(2)}%"></i></span></li>`)}</ul></section>
