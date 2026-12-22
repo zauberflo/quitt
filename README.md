@@ -51,7 +51,7 @@ Der Worker nutzt nur Web-Standards und lässt sich auch bei anderen Anbietern be
 
 ## Gemeinsam nutzen
 
-Über **Teilen** entsteht ein Einladungslink. Wer ihn einmal öffnet, ist dabei, und neue Einträge erscheinen automatisch bei allen. Ohne Netz lässt sich weiter eintragen, der Abgleich folgt später. Wurde dieselbe Buchung an zwei Geräten geändert, gilt die jüngere Änderung.
+Über **Teilen** entsteht ein Einladungslink, auch als QR-Code zum Scannen. Wer ihn einmal öffnet, ist dabei, und neue Einträge erscheinen automatisch bei allen. Ohne Netz lässt sich weiter eintragen, der Abgleich folgt später. Wurde dieselbe Buchung an zwei Geräten geändert, gilt die jüngere Änderung.
 
 Namen, Beträge und Titel werden auf dem Gerät verschlüsselt (AES-GCM). Der Schlüssel steckt im Link hinter dem `#` und wird nicht übertragen. Firebase sieht IP-Adressen, Zeitpunkte sowie Anzahl und Größe der Einträge.
 
@@ -92,6 +92,6 @@ npm test    # Tests der Rechenlogik (Node 22)
 | `js/app.js` | Oberfläche |
 | `firestore.rules` | Zugriffsregeln der Datenbank |
 
-`js/vendor/firebase.js` ist das Firebase-SDK 13.5.1 (nur App und Firestore), mit esbuild zu einer Datei gebündelt.
+`js/vendor/firebase.js` ist das Firebase-SDK 13.5.1 (nur App und Firestore), mit esbuild zu einer Datei gebündelt. `js/vendor/uqr.js` ist uqr 0.1.3 (MIT) und erzeugt den QR-Code auf dem Gerät.
 
 Schriften: Bricolage Grotesque und Instrument Sans (OFL). Icons: Lucide (ISC). Lizenztexte liegen in `fonts/`, `icons/` und `js/vendor/`.

@@ -5,6 +5,7 @@ import * as push from './push.js';
 import { isSecret, newSecret, roomTag } from './room.js';
 import * as csv from './csv.js';
 import * as lock from './lock.js';
+import { encode as encodeQr } from './vendor/uqr.js';
 import { state, sample, load, save, wipe, absorb, upsert, onExternalChange } from './store.js';
 
 /* ---------- Kleine Helfer ---------- */
@@ -719,8 +720,9 @@ async function liveSheet(g) {
   }
   const url = `${location.origin}${location.pathname}#dabei=${state.cloud[g.id]}`;
   openSheet('Einladen', html`
-    <p>Schick diesen Link an alle, die dabei sind. Einmal öffnen genügt, danach bleibt ihr automatisch auf demselben Stand.</p>
-    <p class="hint">Wer den Link hat, kann alles in dieser Gruppe sehen und ändern. Soll jemand keinen Zugang mehr haben, erneuere ihn.</p>
+    <p>Lass den Code mit der Handykamera scannen oder schick den Link. Einmal öffnen genügt, danach bleibt ihr automatisch auf demselben Stand.</p>
+    ${qrCode(url, `QR-Code mit dem Einladungslink zu „${g.name}“`)}
+    <p class="hint">Wer den Link oder den Code hat, kann alles in dieser Gruppe sehen und ändern. Soll jemand keinen Zugang mehr haben, erneuere ihn.</p>
     <input class="link" readonly aria-label="Einladungslink" value="${url}">
     ${linkButtons()}
     <button type="button" class="btn quiet" id="renew">Zugang erneuern …</button>`);
@@ -765,6 +767,13 @@ function openLinkSheet(title = 'Einladungslink einfügen', intro = html`<p>Kopie
     if (!kind) { f.link.focus(); return 'Das ist kein vollständiger Quitt-Link.'; }
     if (kind === 'dabei') join(code); else receive(code);
   }).link.focus();
+}
+
+/** QR-Code als SVG, auf dem Gerät erzeugt: Der Link ist der Schlüssel zur Gruppe. */
+function qrCode(text, label) {
+  const { data, size } = encodeQr(text, { ecc: 'M', border: 4 });
+  const path = data.map((row, y) => row.map((on, x) => (on ? `M${x} ${y}h1v1h-1z` : '')).join('')).join('');
+  return html`<svg class="qr" viewBox="0 0 ${size} ${size}" role="img" aria-label="${label}" shape-rendering="crispEdges"><path fill="#fff" d="M0 0h${size}v${size}H0z"/><path d="${path}"/></svg>`;
 }
 
 const linkButtons = () => html`<div class="actions">${navigator.share && html`<button type="button" class="btn" id="native">${icon('share-2')}Senden</button>`}<button type="button" class="btn primary" id="copy">Link kopieren</button></div>`;

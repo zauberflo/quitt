@@ -181,6 +181,7 @@ details summary { font-weight: 600; min-height: 44px; display: flex; align-items
 .dot { display: inline-block; background: var(--leaf); color: var(--on-leaf); border-radius: 7px; padding: 0 7px; margin-right: 6px; font-weight: 700; font-size: .72rem; line-height: 1.5; }
 .account { background: var(--bg); border-radius: var(--r); padding: 16px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; } .account h3 { margin: 0; font: 700 1.1rem/1.2 var(--display); } .account li { display: flex; align-items: center; gap: 8px; min-height: 54px; } .account li + li { border-top: 1px solid var(--line); } .account small { display: block; color: var(--muted); } .account .btn { white-space: normal; text-align: center; }
 #account:empty { display: none; }
+.qr { display: block; width: min(100%, 260px); margin: 0 auto; border-radius: var(--r); }
 .search { display: flex; align-items: center; gap: 10px; background: var(--surface); border-radius: 14px; padding: 0 14px; margin-bottom: 14px; color: var(--muted); } .search:focus-within { outline: 3px solid var(--p2); }
 .search input { flex: 1; min-width: 0; min-height: 48px; border: 0; background: none; color: var(--ink); outline: 0; -webkit-appearance: none; appearance: none; } .hits { margin: 0 4px 10px; }
 .period { display: flex; align-items: center; gap: 8px; font-weight: 600; margin: -10px 0 18px; }
