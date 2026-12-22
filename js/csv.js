@@ -7,7 +7,7 @@
 // Spalte mit „ausgelegt minus eigener Anteil“. Splitwise nennt den Zahler nicht,
 // er ergibt sich aus der Person mit positivem Wert. Quitt ergänzt „Bezahlt von“.
 import {
-  CATEGORIES, CURRENCIES, allocate, balances, guessCategory, liveEntries, membersOf, parseAmount, sharesOf, sum, uid,
+  CATEGORIES, CURRENCIES, allCategories, allocate, balances, categoryInfo, guessCategory, liveEntries, membersOf, parseAmount, sharesOf, sum, uid,
 } from './logic.js';
 
 const HEAD = {
@@ -130,7 +130,7 @@ export function parseCsv(text) {
       if (PAYMENT.test(cell('category')) && receivers.length === 1 && receivers[0] !== p.paidBy) set.entries.push({ ...base, type: 'payment', to: receivers[0] });
       else {
         set.entries.push({
-          ...base, type: 'expense', parts: p.parts, category: categoryOf(cell('category'), title),
+          ...base, type: 'expense', parts: p.parts, category: categoryOf(cell('category'), title), label: cell('category'),
           title: (title || 'Ausgabe') + (parts.length > 1 ? ` (${i + 1}/${parts.length})` : ''),
         });
       }
@@ -259,7 +259,7 @@ export function parseList({ body, map, people, payer, currency, today }) {
         if (own.length !== who.length || own.some((v) => v === null || v < 0) || own.reduce((a, b) => a + b, 0) !== amount) { skipped.push(title || `Zeile ${i + 1}`); return; }
         parts = Object.fromEntries(who.map((id, n) => [id, own[n]]).filter(([, v]) => v));
       }
-      entry = { ...base, type: 'expense', parts, title: title || 'Ausgabe', category: categoryOf(category, title) };
+      entry = { ...base, type: 'expense', parts, title: title || 'Ausgabe', category: categoryOf(category, title), label: category };
     }
     (sets[cur] ??= []).push(entry);
   });
@@ -290,6 +290,7 @@ export function plan(people, set, group) {
   const names = new Map([...(group?.members ?? []).map((m) => [m.id, low(m.name)]), ...members.map((m) => [m.id, low(m.name)])]);
   const seen = new Map();
   for (const e of group?.entries ?? []) { const f = fingerprint(e, (id) => names.get(id)); seen.set(f, (seen.get(f) ?? 0) + 1); }
+  const cats = group ? allCategories(group) : [];
   const now = Date.now(), entries = [];
   let known = 0;
   set.entries.forEach((e, i) => {
@@ -298,7 +299,7 @@ export function plan(people, set, group) {
     const base = { id: uid(), type: e.type, amount: e.amount, paidBy: ids[e.paidBy], date: e.date, updatedAt: now - set.entries.length + i };
     if (e.type === 'payment') { entries.push({ ...base, to: ids[e.to] }); return; }
     const parts = Object.fromEntries(Object.entries(e.parts).map(([n, v]) => [ids[n], v]));
-    entries.push({ ...base, title: e.title, category: e.category, ...asEqual(base, parts) });
+    entries.push({ ...base, title: e.title, category: cats.find((c) => e.label && low(c.name) === low(e.label))?.key ?? e.category, ...asEqual(base, parts) });
   });
   return { ids, members, entries, known };
 }
@@ -331,7 +332,7 @@ export function toCsv(g) {
     const net = Object.fromEntries(members.map((m) => [m.id, 0]));
     net[e.paidBy] += e.amount;
     for (const [id, v] of Object.entries(e.type === 'payment' ? { [e.to]: e.amount } : sharesOf(e))) net[id] -= v;
-    return line([e.date, text(e.type === 'payment' ? 'Rückzahlung' : e.title), e.type === 'payment' ? 'Rückzahlung' : CATEGORIES[e.category],
+    return line([e.date, text(e.type === 'payment' ? 'Rückzahlung' : e.title), e.type === 'payment' ? 'Rückzahlung' : text(categoryInfo(g, e.category).name),
       num(e.amount), g.currency, text(nameOf(e.paidBy)), ...members.map((m) => num(net[m.id]))]);
   });
   const net = balances(g);

@@ -124,3 +124,11 @@ test('Ohne Kopfzeile; Auswahl; erneuter Import ohne Doppelte', () => {
   assert.throws(() => inspect('quatsch'));
   assert.throws(() => inspect('hallo, wie geht\nes dir, gut'));
 });
+
+test('Eigene Kategorien überstehen Export und Import in dieselbe Gruppe', () => {
+  const f = parseCsv(DE), g = build(f, f.sets[0]);
+  g.extras = [{ id: 'catzkinder', type: 'category', name: 'Kinder; klein', icon: 'baby', updatedAt: 1 }];
+  g.entries[0].category = 'zkinder';
+  const file = parseCsv(toCsv(g)), rest = { ...g, entries: [] };
+  assert.equal(plan(file.people, file.sets[0], rest).entries[0].category, 'zkinder');
+});

@@ -8,6 +8,9 @@ Gemeinsame Ausgaben fair teilen: für WG, Urlaub oder den Abend zu viert. Ohne K
 - Ausgaben gleichmäßig, nach Beträgen, Prozenten oder Anteilen aufteilen, immer auf den Cent genau
 - Salden und ein Vorschlag, wie ihr mit wenigen Überweisungen quitt seid
 - Rückzahlungen eintragen, Buchungen ändern und löschen (mit Rückgängig)
+- Eigene Kategorien je Gruppe, vorhandene umbenennen oder ausblenden
+- Suche nach Titel, Person, Kategorie, Betrag und Monat
+- Eingabezeitraum je Gruppe, etwa für die Dauer eines Urlaubs. Er verhindert Versehen, ändern kann ihn jeder in der Gruppe.
 - Auswertung nach Kategorie und Person
 - Hell und dunkel, Handy und Desktop, offline nutzbar und als App installierbar
 

@@ -4,7 +4,7 @@ import * as L from '../js/logic.js';
 
 const M = ['anna', 'bene', 'cleo'].map((id) => ({ id, name: id, updatedAt: 1 }));
 const exp = (o) => ({ id: L.uid(), type: 'expense', title: 'x', category: 'food', date: '2026-01-02', paidBy: 'anna', mode: 'equal', parts: { anna: 1, bene: 1, cleo: 1 }, updatedAt: 1, ...o });
-const group = (entries) => ({ id: 'grp1', name: 'Test', theme: 'quitte', currency: 'EUR', updatedAt: 1, members: M, entries });
+const group = (entries) => ({ id: 'grp1', name: 'Test', theme: 'quitte', currency: 'EUR', updatedAt: 1, members: M, entries, extras: [] });
 
 test('Beträge lesen', () => {
   for (const [s, v] of [['12,50', 1250], ['12.5', 1250], ['1.234,56', 123456], ['1,234.56', 123456], ['1.234', 123400], ['0,07', 7], ['19.99', 1999], ['5,', 500], [',5', 50]])
@@ -79,4 +79,32 @@ test('Kategorie erraten', () => {
   assert.equal(L.guessCategory('REWE Samstag'), 'groceries');
   assert.equal(L.guessCategory('Pizza'), 'food');
   assert.equal(L.guessCategory('xyz'), null);
+});
+
+test('Kategorien: eigene, umbenannt, ausgeblendet, gelöscht', () => {
+  const rec = (key, o) => ({ ...L.categoryRecord(key, { name: 'N', icon: 'tag', ...o }), updatedAt: 1 });
+  const g = { ...group([exp({ amount: 100, category: 'zkinder' }), exp({ amount: 50, category: 'zweg12' }), exp({ amount: 7, category: 'other' })]),
+    extras: [rec('zkinder', { name: 'Kinder' }), { ...rec('zweg12'), deleted: true }, rec('food', { name: 'Futter' }), rec('fun', { hidden: true })] };
+  assert.equal(L.categoryInfo(g, 'food').name, 'Futter');
+  assert.equal(L.categoryInfo(g, 'zweg12').key, 'other');
+  assert.deepEqual(L.categoryTotals(g), [['zkinder', 100], ['other', 57]]);
+  assert.equal(L.guessFor(g, 'Schuhe für Kinder'), 'zkinder');
+  assert.equal(L.guessFor(g, 'Kino'), 'other');
+  assert.equal(L.allCategories(g).at(-1).key, 'other');
+  const c = L.sanitizeGroup(g);
+  assert.deepEqual(c.extras, g.extras);
+  assert.equal(c.entries[0].category, 'zkinder');
+  assert.equal(L.sanitizeGroup({ ...g, extras: [{ id: 'catfood', type: 'category', name: '', icon: 'x' }, { id: 'catboese', type: 'category', name: 'x' }] }).extras.length, 0);
+});
+
+test('Eingabezeitraum schließt beide Randtage ein', () => {
+  const g = { ...group([]), extras: [{ id: 'period', type: 'period', from: '2026-08-01', to: '2026-08-14', updatedAt: 1 }] };
+  assert.deepEqual(['2026-07-31', '2026-08-01', '2026-08-14', '2026-08-15'].map((d) => L.periodState(g, d)), ['early', 'open', 'open', 'over']);
+  assert.equal(L.periodState(group([]), '2026-01-01'), 'open');
+});
+
+test('Suche', () => {
+  const g = group([]), e = exp({ title: 'Käsefondue', amount: 123450, date: '2026-12-03', paidBy: 'bene' });
+  for (const q of ['', 'kase', 'KÄSE bene', '1234,50', '1.234,50', 'dezember', '3.12.2026', 'trinken']) assert.equal(L.matches(g, e, q), true, q);
+  for (const q of ['pizza', 'käse anna', 'märz']) assert.equal(L.matches(g, e, q), false, q);
 });

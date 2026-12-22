@@ -8,6 +8,15 @@ export const CATEGORIES = {
   travel: 'Reise', stay: 'Unterkunft', fun: 'Freizeit', bills: 'Rechnungen',
   gift: 'Geschenke', health: 'Gesundheit', other: 'Sonstiges',
 };
+const CATEGORY_ICON = {
+  food: 'utensils', groceries: 'shopping-cart', home: 'house', transport: 'car', travel: 'plane', stay: 'bed-double',
+  fun: 'ticket', bills: 'zap', gift: 'gift', health: 'heart-pulse', other: 'shapes',
+};
+/** Auswahl für eigene Kategorien. */
+export const ICON_CHOICES = ['tag', 'utensils', 'coffee', 'beer', 'wine', 'shopping-cart', 'house', 'sofa', 'sparkles', 'wrench', 'leaf',
+  'car', 'fuel', 'square-parking', 'train-front', 'bike', 'plane', 'ship', 'bed-double', 'tent', 'umbrella', 'snowflake', 'ticket', 'music',
+  'camera', 'gamepad-2', 'dumbbell', 'baby', 'graduation-cap', 'book-open', 'paw-print', 'fish', 'shirt', 'gift', 'heart-pulse', 'zap',
+  'wifi', 'smartphone', 'shield', 'piggy-bank', 'shapes'];
 export const THEMES = ['quitte', 'pflaume', 'himbeere', 'salbei', 'himmel', 'aprikose'];
 const MAX_CENTS = 1e11;
 
@@ -66,6 +75,58 @@ export function sharesOf(entry) {
   return allocate(entry.amount, entry.parts, entry.id);
 }
 
+/* ---------- Kategorien und Eingabezeitraum ---------- */
+
+// Beides steckt als einzelne Datensätze in `g.extras`, damit gleichzeitige
+// Änderungen verschiedener Geräte sich nicht gegenseitig überschreiben.
+export const newCategoryKey = () => `z${uid()}`;
+export const categoryRecord = (key, { name, icon, hidden }) => ({ id: `cat${key}`, type: 'category', name, icon, ...(hidden ? { hidden: true } : {}) });
+const isKey = (k) => Object.hasOwn(CATEGORIES, k) || (typeof k === 'string' && /^z[a-z0-9]{4,20}$/.test(k));
+
+/** Alle Kategorien der Gruppe, auch ausgeblendete; Sonstiges steht am Ende. */
+export function allCategories(g) {
+  const mine = new Map((g.extras ?? []).filter((x) => x.type === 'category').map((x) => [x.id.slice(3), x]));
+  const builtin = Object.keys(CATEGORIES).map((key) => {
+    const x = mine.get(key);
+    return { key, name: x?.name ?? CATEGORIES[key], icon: x?.icon ?? CATEGORY_ICON[key], hidden: key !== 'other' && !!x?.hidden, own: false, changed: !!x };
+  });
+  const own = [...mine].filter(([key, x]) => !Object.hasOwn(CATEGORIES, key) && !x.deleted)
+    .map(([key, x]) => ({ key, name: x.name, icon: x.icon, hidden: false, own: true }))
+    .sort((a, b) => a.name.localeCompare(b.name, 'de'));
+  return [...builtin.slice(0, -1), ...own, builtin.at(-1)];
+}
+/** Gelöschte oder noch nicht übertragene Kategorien erscheinen als Sonstiges. */
+export function categoryInfo(g, key) {
+  const all = allCategories(g);
+  return all.find((c) => c.key === key) ?? all.at(-1);
+}
+
+export const periodOf = (g) => (g.extras ?? []).find((x) => x.type === 'period' && !x.deleted) ?? null;
+/** 'open', 'early' (noch nicht begonnen) oder 'over'. */
+export function periodState(g, today) {
+  const p = periodOf(g);
+  if (p?.from && today < p.from) return 'early';
+  return p?.to && today > p.to ? 'over' : 'open';
+}
+
+/* ---------- Suche ---------- */
+
+const fold = (s) => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+/** Jedes Suchwort muss vorkommen: in Titel, Kategorie, Personen, Betrag oder Datum. */
+export function matches(g, e, query) {
+  const words = fold(query).split(/\s+/).filter(Boolean);
+  if (!words.length) return true;
+  const name = (id) => g.members.find((m) => m.id === id)?.name ?? '';
+  const [y, m, d] = e.date.split('-');
+  const amount = (e.amount / 100).toFixed(2);
+  const text = fold([
+    e.type === 'payment' ? `Rückzahlung ${name(e.to)}` : `${e.title} ${categoryInfo(g, e.category).name}`, name(e.paidBy),
+    amount, amount.replace('.', ','), amount.replace('.', ',').replace(/\B(?=(\d{3})+,)/g, '.'),
+    e.date, `${d}.${m}.${y}`, `${+d}.${+m}.${y}`, new Date(`${e.date}T12:00`).toLocaleDateString('de-DE', { month: 'long' }),
+  ].join(' '));
+  return words.every((w) => text.includes(w));
+}
+
 export const liveEntries = (g) => g.entries.filter((e) => !e.deleted);
 
 /** Wer in Buchungen vorkommt, bleibt sichtbar – auch wenn anderswo entfernt. */
@@ -120,7 +181,11 @@ export function settlements(net) {
 
 export function categoryTotals(g) {
   const t = {};
-  for (const e of liveEntries(g)) if (e.type === 'expense') t[e.category] = (t[e.category] ?? 0) + e.amount;
+  for (const e of liveEntries(g)) {
+    if (e.type !== 'expense') continue;
+    const { key } = categoryInfo(g, e.category);
+    t[key] = (t[key] ?? 0) + e.amount;
+  }
   return Object.entries(t).sort((a, b) => b[1] - a[1]);
 }
 
@@ -143,7 +208,8 @@ const mergeList = (a, b) => {
 };
 const meta = ({ id, name, theme, currency, updatedAt }) => ({ id, name, theme, currency, updatedAt });
 export function mergeGroups(a, b) {
-  return { ...newer(meta(a), meta(b)), members: mergeList(a.members, b.members), entries: mergeList(a.entries, b.entries) };
+  return { ...newer(meta(a), meta(b)), members: mergeList(a.members, b.members), entries: mergeList(a.entries, b.entries),
+    extras: mergeList(a.extras ?? [], b.extras ?? []) };
 }
 
 /* ---------- Eingehende Daten prüfen ---------- */
@@ -164,8 +230,20 @@ export function sanitizeGroup(raw) {
     id: m.id, name: str(m.name, 40) || '?', updatedAt: time(m.updatedAt), ...flag(m),
   }));
   const known = new Set(members.map((m) => m.id));
-  const entries = [];
+  const entries = [], extras = [];
+  // Aus dem Live-Abgleich kommen die Zusätze zusammen mit den Buchungen.
+  for (const x of [...(Array.isArray(raw.extras) ? raw.extras : []), ...raw.entries]) {
+    if (x?.type === 'category' && typeof x.id === 'string' && x.id.startsWith('cat') && isKey(x.id.slice(3)) && str(x.name, 30)) {
+      extras.push({
+        id: x.id, type: 'category', name: str(x.name, 30), icon: ICON_CHOICES.includes(x.icon) ? x.icon : 'tag',
+        updatedAt: time(x.updatedAt), ...(x.hidden === true ? { hidden: true } : {}), ...flag(x),
+      });
+    } else if (x?.type === 'period' && x.id === 'period') {
+      extras.push({ id: 'period', type: 'period', from: isDate(x.from) ? x.from : '', to: isDate(x.to) ? x.to : '', updatedAt: time(x.updatedAt), ...flag(x) });
+    }
+  }
   for (const e of raw.entries) {
+    if (e?.type === 'category' || e?.type === 'period') continue;
     if (!e || !ID.test(e.id) || !cents(e.amount) || !known.has(e.paidBy) || !isDate(e.date)) continue;
     const base = { id: e.id, amount: e.amount, paidBy: e.paidBy, date: e.date, updatedAt: time(e.updatedAt), ...flag(e) };
     if (e.type === 'payment') {
@@ -179,14 +257,14 @@ export function sanitizeGroup(raw) {
     if (e.mode === 'exact' && (sum(parts) !== e.amount || !Object.values(parts).every(Number.isInteger))) continue;
     entries.push({
       ...base, type: 'expense', title: str(e.title, 80) || 'Ausgabe', mode: e.mode, parts,
-      category: Object.hasOwn(CATEGORIES, e.category) ? e.category : 'other',
+      category: isKey(e.category) ? e.category : 'other',
     });
   }
   return {
     id: raw.id, name: str(raw.name, 60) || 'Gruppe', updatedAt: time(raw.updatedAt),
     theme: THEMES.includes(raw.theme) ? raw.theme : THEMES[0],
     currency: CURRENCIES.includes(raw.currency) ? raw.currency : 'EUR',
-    members, entries,
+    members, entries, extras,
   };
 }
 
@@ -229,3 +307,10 @@ const HINTS = {
 };
 export const guessCategory = (title) =>
   Object.keys(HINTS).find((k) => HINTS[k].test(title.toLowerCase())) ?? null;
+/** Wie `guessCategory`, kennt aber die eigenen und ausgeblendeten Kategorien der Gruppe. */
+export function guessFor(g, title) {
+  const cats = allCategories(g).filter((c) => !c.hidden), t = fold(title);
+  const own = cats.find((c) => c.own && c.name.length > 2 && t.includes(fold(c.name)));
+  const guess = own?.key ?? guessCategory(title);
+  return cats.some((c) => c.key === guess) ? guess : 'other';
+}

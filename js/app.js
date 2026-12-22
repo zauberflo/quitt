@@ -18,10 +18,6 @@ const val = (v) => (v instanceof Safe ? v.s : Array.isArray(v) ? v.map(val).join
 const html = (s, ...v) => new Safe(s.reduce((out, part, i) => out + val(v[i - 1]) + part));
 
 const icon = (name) => new Safe(`<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${ICONS[name]}</svg>`);
-const CAT_ICON = {
-  food: 'utensils', groceries: 'shopping-cart', home: 'house', transport: 'car', travel: 'plane', stay: 'house',
-  fun: 'ticket', bills: 'zap', gift: 'gift', health: 'heart-pulse', other: 'shapes',
-};
 const MODE_LABEL = { equal: 'Gleich', exact: 'Beträge', percent: 'Prozent', shares: 'Anteile' };
 
 const formats = {};
@@ -30,6 +26,13 @@ const plain = (c) => (c / 100).toFixed(2).replace('.', ',');
 const pad = (n) => String(n).padStart(2, '0');
 const isoDate = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 const today = () => isoDate(new Date());
+const shortDate = (iso) => new Date(`${iso}T12:00`).toLocaleDateString('de-DE', { day: 'numeric', month: 'long', year: 'numeric' });
+const isOpen = (g) => L.periodState(g, today()) === 'open';
+function periodText(g) {
+  const p = L.periodOf(g);
+  if (!p) return '';
+  return { early: `Ausgaben ab ${shortDate(p.from || today())}`, over: `Eingabe endete am ${shortDate(p.to || today())}`, open: p.to ? `Ausgaben bis ${shortDate(p.to)}` : '' }[L.periodState(g, today())];
+}
 const monthName = (iso) => new Date(`${iso}T12:00`).toLocaleDateString('de-DE', { month: 'long', year: 'numeric' });
 const dayName = (iso) => {
   const d = new Date(`${iso}T12:00`);
@@ -163,12 +166,12 @@ const welcome = () => html`<section class="empty">
   <button class="btn quiet" data-do="import-csv">Daten importieren</button></div>
 </section>`;
 
-function expensesTab(g) {
-  const list = L.liveEntries(g).sort((a, b) => (a.date === b.date ? b.updatedAt - a.updatedAt : a.date < b.date ? 1 : -1));
-  if (!list.length) {
-    return html`<div class="empty small">${WHOLE}<h2>Noch keine Ausgaben</h2><p>Wer hat zuletzt bezahlt? Trag es ein, dann muss es sich niemand merken.</p>
-      <button class="btn primary" data-do="expense">${icon('plus')}Erste Ausgabe</button></div>`;
-  }
+let query = '';
+function entryList(g) {
+  const found = L.liveEntries(g).filter((e) => L.matches(g, e, query));
+  const list = found.sort((a, b) => (a.date === b.date ? b.updatedAt - a.updatedAt : a.date < b.date ? 1 : -1));
+  if (!list.length) return html`<div class="empty small"><h2>Nichts gefunden</h2><p>Such nach Titel, Person, Kategorie, Betrag oder Monat.</p></div>`;
+  const spent = list.filter((e) => e.type === 'expense');
   const me = state.me[g.id];
   const months = Map.groupBy ? Map.groupBy(list, (e) => e.date.slice(0, 7)) : list.reduce((m, e) => {
     const k = e.date.slice(0, 7); return m.set(k, [...(m.get(k) ?? []), e]);
@@ -183,11 +186,20 @@ function expensesTab(g) {
     }
     const mine = L.sharesOf(e)[me] ?? 0;
     const diff = e.paidBy === me ? e.amount - mine : -mine;
-    return html`<li><button class="entry" data-do="edit-entry" data-id="${e.id}">${date}<span class="cat">${icon(CAT_ICON[e.category])}</span>
+    return html`<li><button class="entry" data-do="edit-entry" data-id="${e.id}">${date}<span class="cat">${icon(L.categoryInfo(g, e.category).icon)}</span>
       <span class="what"><b>${e.title}</b><small>${isMe(g, e.paidBy) ? 'Du hast' : `${nameOf(g, e.paidBy)} hat`} bezahlt</small></span>
       <span class="amt"><b>${money(e.amount, g.currency)}</b><small class="${diff > 0 ? 'plus' : diff < 0 ? 'minus' : ''}">${diff ? `${diff > 0 ? '+' : '−'}${money(Math.abs(diff), g.currency)}` : 'ohne dich'}</small></span></button></li>`;
   };
-  return html`${[...months.values()].map((es) => html`<section class="month"><h2>${monthName(es[0].date)}</h2><ul>${es.map(row)}</ul></section>`)}`;
+  return html`${query.trim() && html`<p class="hint hits">${list.length === 1 ? '1 Treffer' : `${list.length} Treffer`}${spent.length > 0 && `, Ausgaben zusammen ${money(spent.reduce((s, e) => s + e.amount, 0), g.currency)}`}</p>`}${[...months.values()].map((es) => html`<section class="month"><h2>${monthName(es[0].date)}</h2><ul>${es.map(row)}</ul></section>`)}`;
+}
+
+function expensesTab(g) {
+  if (!L.liveEntries(g).length) {
+    return html`<div class="empty small">${WHOLE}<h2>Noch keine Ausgaben</h2><p>Wer hat zuletzt bezahlt? Trag es ein, dann muss es sich niemand merken.</p>
+      ${isOpen(g) && html`<button class="btn primary" data-do="expense">${icon('plus')}Erste Ausgabe</button>`}</div>`;
+  }
+  return html`<label class="search">${icon('search')}<span class="sr">Buchungen durchsuchen</span><input id="search" type="search" enterkeyhint="search" autocomplete="off" placeholder="Suchen" value="${query}"></label>
+    <div id="entries">${entryList(g)}</div>`;
 }
 
 function balancesTab(g) {
@@ -220,7 +232,7 @@ function statsTab(g) {
   }
   return html`
     <section class="panel"><h2>Wofür</h2><p class="big">${money(total, g.currency)}</p><p class="hint">insgesamt ausgegeben, ohne Rückzahlungen</p>
-      <ul class="bars">${cats.map(([c, v]) => html`<li><span class="cat">${icon(CAT_ICON[c])}</span><span class="lbl">${L.CATEGORIES[c]}</span>
+      <ul class="bars">${cats.map(([c, v]) => html`<li><span class="cat">${icon(L.categoryInfo(g, c).icon)}</span><span class="lbl">${L.categoryInfo(g, c).name}</span>
         <span class="num"><b>${money(v, g.currency)}</b> <small>${v / total < 0.01 ? '< 1' : Math.round(v / total * 100)} %</small></span><span class="bar" aria-hidden="true"><i style="width:${(v / cats[0][1] * 100).toFixed(2)}%"></i></span></li>`)}</ul></section>
     <section class="panel"><h2>Wer</h2><table><thead><tr><th scope="col">Person</th><th scope="col">Ausgelegt</th><th scope="col">Verbraucht</th></tr></thead>
       <tbody>${L.membersOf(g).map((m) => html`<tr><th scope="row"><span class="who">${avatar(g, m.id)}${who(g, m.id)}</span></th><td>${money(paid[m.id] ?? 0, g.currency)}</td><td>${money(used[m.id] ?? 0, g.currency)}</td></tr>`)}</tbody></table></section>`;
@@ -236,13 +248,14 @@ function renderGroup(g, tab) {
       <div class="title"><h1>${g.name}</h1>
         <button class="icon-btn" data-do="share" aria-label="Gruppe teilen">${icon('share-2')}</button>
         <button class="icon-btn" data-do="edit-group" aria-label="Gruppe bearbeiten">${icon('settings')}</button></div>${g.id === sample.id && html`<p class="sample">Beispiel zum Ausprobieren. Es wird nicht gespeichert.</p>`}
+      ${periodText(g) && html`<p class="period">${icon('calendar')}${periodText(g)}</p>`}
       <div class="hero-foot">
         ${state.me[g.id] ? html`<p>${b.text}${b.amount && html`<strong>${b.amount}</strong>`}</p>` : html`<p><button class="btn small" data-do="edit-group">Wer bist du?</button></p>`}
         <span class="avs">${L.membersOf(g).slice(0, 7).map((m) => avatar(g, m.id))}</span></div>
     </header>
     <nav class="tabs" aria-label="Ansicht">${Object.entries(TABS).map(([k, [label]]) => html`<a href="#/g/${g.id}/${k}" ${k === tab && new Safe('aria-current="page"')}>${label}</a>`)}</nav>
     <div class="content">${TABS[tab][1](g)}</div>
-    <button class="fab" data-do="expense">${icon('plus')}Ausgabe</button>`;
+    ${isOpen(g) ? html`<button class="fab" data-do="expense">${icon('plus')}Ausgabe</button>` : html`<button class="fab" data-do="settle">${icon('handshake')}Rückzahlung</button>`}`;
 }
 
 let lastView = '';
@@ -252,15 +265,24 @@ function render() {
     delete state.groups[sample.id]; delete state.me[sample.id];
     sample.id = null;
   }
+  if ((g?.id ?? '') !== lastView) query = '';
+  const typing = document.activeElement?.id === 'search' ? $('#search').selectionStart : null;
   $('#side').innerHTML = renderSide(g);
   $('#main').innerHTML = g ? renderGroup(g, tab)
     : Object.keys(state.groups).length ? html`<section class="empty pick">${WHOLE}<h1>Wer war dran?</h1><p>Wähl links eine Gruppe aus.</p></section>` : welcome();
   document.body.classList.toggle('in-group', !!g);
   document.body.classList.toggle('no-groups', !Object.keys(state.groups).length);
   document.title = g ? `${g.name} – Quitt` : 'Quitt – Ausgaben fair teilen';
+  if (typing !== null && $('#search')) { $('#search').focus(); $('#search').setSelectionRange(typing, typing); }
   const view = g?.id ?? '';
   if (view !== lastView) { scrollTo(0, 0); lastView = view; }
 }
+
+document.addEventListener('input', (e) => {
+  if (e.target.id !== 'search') return;
+  query = e.target.value;
+  $('#entries').innerHTML = entryList(route().g);
+});
 
 /* ---------- Dialog ---------- */
 
@@ -294,20 +316,24 @@ const personChips = (g, name, selected, ids) => html`<div class="chips">${ids.ma
 /* ---------- Ausgabe ---------- */
 
 function expenseSheet(g, entry) {
+  const open = isOpen(g);
+  if (!entry && !open) { toast(periodText(g)); return; }
   const ids = L.membersOf(g).filter((m) => !m.deleted || (entry && (entry.paidBy === m.id || entry.parts[m.id]))).map((m) => m.id);
   const draft = {
     id: entry?.id ?? L.uid(), type: 'expense', amount: entry?.amount ?? 0, mode: entry?.mode ?? 'equal',
     category: entry?.category ?? 'other', parts: { ...(entry?.parts ?? Object.fromEntries(ids.map((id) => [id, 1]))) },
   };
   let catTouched = !!entry;
+  draft.category = L.categoryInfo(g, draft.category).key;
   const payer = entry?.paidBy ?? (ids.includes(state.me[g.id]) ? state.me[g.id] : ids[0]);
 
-  const form = openSheet(entry ? 'Ausgabe bearbeiten' : 'Neue Ausgabe', html`
+  const form = openSheet(!open ? 'Ausgabe ansehen' : entry ? 'Ausgabe bearbeiten' : 'Neue Ausgabe', html`
+    ${!open && html`<p class="hint">${periodText(g)}. Ändern geht erst wieder, wenn ihr den Zeitraum in den Einstellungen der Gruppe anpasst.</p>`}
     <div class="top"><div>
       <label class="amount"><span class="sr">Betrag in ${g.currency}</span><input name="amount" inputmode="decimal" autocomplete="off" placeholder="0,00" value="${entry ? plain(entry.amount) : ''}"><span aria-hidden="true">${g.currency}</span></label>
       <label class="field"><span class="sr">Wofür?</span><input name="title" maxlength="80" autocomplete="off" placeholder="Wofür?" value="${entry?.title}"></label></div>
       <div id="pie"></div></div>
-    <fieldset><legend>Kategorie</legend><div class="chips scroll">${Object.entries(L.CATEGORIES).map(([k, label]) => html`<label class="chip cat-chip"><input type="radio" name="category" value="${k}" ${k === draft.category && new Safe('checked')}>${icon(CAT_ICON[k])}<span>${label}</span></label>`)}</div></fieldset>
+    <fieldset><legend>Kategorie</legend><div class="chips scroll">${L.allCategories(g).filter((c) => !c.hidden || c.key === draft.category).map((c) => html`<label class="chip cat-chip"><input type="radio" name="category" value="${c.key}" ${c.key === draft.category && new Safe('checked')}>${icon(c.icon)}<span>${c.name}</span></label>`)}</div></fieldset>
     <fieldset><legend>Bezahlt von</legend>${personChips(g, 'paidBy', payer, ids)}</fieldset>
     <fieldset><legend>Aufteilen</legend><div class="seg">${L.MODES.map((m) => html`<label><input type="radio" name="mode" value="${m}" ${m === draft.mode && new Safe('checked')}><span>${MODE_LABEL[m]}</span></label>`)}</div>
       <ul class="split"></ul><p class="rest" aria-live="polite"></p></fieldset>
@@ -315,6 +341,7 @@ function expenseSheet(g, entry) {
     ${errorBox}
     <div class="actions">${entry && html`<button type="button" class="btn danger" data-do="delete-entry" data-id="${entry.id}">${icon('trash-2')}Löschen</button>`}<button class="btn primary">Speichern</button></div>`,
   (f) => {
+    if (!isOpen(g)) return `${periodText(g)}.`;
     const amount = L.parseAmount(f.amount.value);
     if (!amount) { f.amount.focus(); return 'Bitte gib einen Betrag ein, zum Beispiel 12,50.'; }
     const title = f.title.value.trim();
@@ -397,7 +424,7 @@ function expenseSheet(g, entry) {
     if (e.target.name === 'category') catTouched = true;
     if (e.target.name === 'mode') switchMode(e.target.value);
     if (e.target.name === 'title' && !catTouched) {
-      form.category.value = L.guessCategory(e.target.value) ?? 'other';
+      form.category.value = L.guessFor(g, e.target.value);
       $('.cat-chip:has(:checked)', form)?.scrollIntoView({ block: 'nearest', inline: 'center' });
     }
     $('.error', form).textContent = '';
@@ -406,6 +433,10 @@ function expenseSheet(g, entry) {
   drawRows();
   refresh();
   if (!entry) form.amount.focus();
+  if (!open) {
+    for (const el of $$('.sheet-body input, .sheet-body button', form)) el.disabled = true;
+    $('.actions', form).hidden = true;
+  }
 }
 
 /* ---------- Rückzahlung ---------- */
@@ -447,8 +478,11 @@ function groupSheet(g) {
     <fieldset><legend>Wer ist dabei?</legend><p class="hint">Markiere dich selbst mit „Ich“.</p><ul class="people"></ul>
       <button type="button" class="btn small" id="add-person">${icon('plus')}Person</button></fieldset>
     <label class="field"><span>Währung</span><select name="currency">${L.CURRENCIES.map((c) => html`<option ${c === (g?.currency ?? 'EUR') && new Safe('selected')}>${c}</option>`)}</select></label>
+    <fieldset><legend>Eingabezeitraum (optional)</legend><div class="dates"><label class="field"><span>Von</span><input type="date" name="from" value="${g && L.periodOf(g)?.from}"></label><label class="field"><span>Bis</span><input type="date" name="to" value="${g && L.periodOf(g)?.to}"></label></div>
+      <p class="hint">Ausgaben lassen sich nur an diesen Tagen eintragen und ändern, Rückzahlungen immer. Leer heißt unbegrenzt.</p></fieldset>
     ${errorBox}
     <div class="actions">${g && html`<button type="button" class="btn danger" data-do="remove-group">${icon('trash-2')}Entfernen</button>`}<button class="btn primary">${g ? 'Speichern' : 'Gruppe anlegen'}</button></div>
+    ${g && html`<button type="button" class="btn" data-do="categories">${icon('tag')}Kategorien bearbeiten</button>`}
     ${g && html`<button type="button" class="btn quiet" data-do="export-csv">${icon('download')}Als Tabelle exportieren (CSV)</button>`}`,
   (f) => {
     const name = f.name.value.trim();
@@ -458,7 +492,11 @@ function groupSheet(g) {
     if (!kept.length) return 'Trag mindestens eine Person ein.';
     if (new Set(kept.map((p) => p.name.toLowerCase())).size < kept.length) return 'Zwei Personen heißen gleich. Bitte unterscheide sie, zum Beispiel mit einem Kürzel.';
     if (!g && !kept.some((p) => p.id === me)) return 'Trag auch deinen eigenen Namen ein und markiere ihn mit „Ich“.';
-    const t = g ?? { id: L.uid(), members: [], entries: [] };
+    const from = f.from.value, to = f.to.value;
+    if (from && to && to < from) { f.to.focus(); return 'Das Ende liegt vor dem Anfang.'; }
+    const t = g ?? { id: L.uid(), members: [], entries: [], extras: [] };
+    const old = L.periodOf(t);
+    if ((old?.from ?? '') !== from || (old?.to ?? '') !== to) upsert(t.extras, { id: 'period', type: 'period', from, to, ...(!from && !to ? { deleted: true } : {}) });
     if (t.name !== name || t.theme !== f.theme.value || t.currency !== f.currency.value) {
       Object.assign(t, { name, theme: f.theme.value, currency: f.currency.value, updatedAt: Math.max(Date.now(), (t.updatedAt ?? 0) + 1) });
     }
@@ -493,6 +531,50 @@ function groupSheet(g) {
   $('#add-person', form).onclick = add;
   draw();
   if (!g) form.name.focus();
+}
+
+/* ---------- Kategorien ---------- */
+
+function categoriesSheet(g) {
+  openSheet('Kategorien', html`<p class="hint">Gilt für alle in „${g.name}“.</p>
+    <ul class="catlist">${L.allCategories(g).map((c) => html`<li><button type="button" data-do="edit-category" data-key="${c.key}" class="${c.hidden && 'off'}"><span class="cat">${icon(c.icon)}</span><span class="nm">${c.name}</span>${c.hidden && html`<small>Ausgeblendet</small>`}${icon('pencil')}</button></li>`)}</ul>
+    <div class="actions"><button type="button" class="btn" data-do="edit-group">Zurück</button><button type="button" class="btn primary" data-do="edit-category">${icon('plus')}Neue Kategorie</button></div>`);
+}
+
+function categorySheet(g, key) {
+  const c = key && L.allCategories(g).find((x) => x.key === key);
+  const used = c?.own ? L.liveEntries(g).filter((e) => e.category === key).length : 0;
+  const store = (rec) => { upsert(g.extras, rec); commit(); };
+  const back = () => categoriesSheet(g);
+  const form = openSheet(c ? 'Kategorie bearbeiten' : 'Neue Kategorie', html`
+    <label class="field"><span>Name</span><input name="name" maxlength="30" autocomplete="off" placeholder="z. B. Kinder, Haustier, Skipass" value="${c?.name}"></label>
+    <fieldset><legend>Symbol</legend><div class="icons">${L.ICON_CHOICES.map((i) => html`<label><input type="radio" name="icon" value="${i}" aria-label="${i}" ${i === (c?.icon ?? 'tag') && new Safe('checked')}><span>${icon(i)}</span></label>`)}</div></fieldset>
+    ${used > 0 && html`<p class="hint">Wird in ${used === 1 ? '1 Buchung' : `${used} Buchungen`} verwendet. Nach dem Löschen stehen sie unter „${L.categoryInfo(g, 'other').name}“.</p>`}
+    ${errorBox}
+    <div class="actions">${c?.own ? html`<button type="button" class="btn danger" id="cat-del">${icon('trash-2')}Löschen</button>` : c && c.key !== 'other' && html`<button type="button" class="btn" id="cat-hide">${c.hidden ? 'Einblenden' : 'Ausblenden'}</button>`}<button type="button" class="btn primary" id="cat-save">Speichern</button></div>
+    <button type="button" class="btn quiet" data-do="categories">Zurück</button>`);
+  const read = () => {
+    const name = form.name.value.trim();
+    if (!name) { form.name.focus(); showError('Wie soll die Kategorie heißen?'); return null; }
+    if (L.allCategories(g).some((x) => x.key !== key && x.name.toLowerCase() === name.toLowerCase())) { form.name.focus(); showError('Diese Kategorie gibt es schon.'); return null; }
+    return { name, icon: form.icon.value };
+  };
+  const save = () => {
+    const v = read();
+    if (v) { store(L.categoryRecord(key ?? L.newCategoryKey(), { ...v, hidden: c?.hidden })); back(); }
+  };
+  $('#cat-save').onclick = save;
+  form.onsubmit = (e) => { e.preventDefault(); save(); };
+  if ($('#cat-hide')) $('#cat-hide').onclick = () => { store(L.categoryRecord(key, { name: c.name, icon: c.icon, hidden: !c.hidden })); back(); };
+  if ($('#cat-del')) {
+    $('#cat-del').onclick = () => {
+      const rec = L.categoryRecord(key, c);
+      store({ ...rec, deleted: true });
+      back();
+      toast(`„${c.name}“ gelöscht`, 'Rückgängig', () => { upsert(g.extras, rec); commit(); if (sheet.open) back(); });
+    };
+  }
+  if (!c) form.name.focus();
 }
 
 /* ---------- Teilen & Übernehmen ---------- */
@@ -851,6 +933,7 @@ function importSheet(file) {
   (f) => {
     const target = state.groups[f.target?.value];
     if (target) {
+      if (!isOpen(target)) return `${periodText(target)}. Passe zuerst den Zeitraum der Gruppe an.`;
       const p = csv.plan(people, sets[0], target);
       absorb(L.sanitizeGroup({ ...target, members: [...target.members, ...p.members.map((m) => ({ ...m, updatedAt: Date.now() }))], entries: [...target.entries, ...p.entries] }));
       commit();
@@ -910,6 +993,7 @@ function demo() {
       e('Abendessen am Tejo', 11260, c, 'food', 4, 'exact', { [a.id]: 3110, [b.id]: 2650, [c.id]: 2400, [d.id]: 3100 }),
       { id: L.uid(), type: 'payment', amount: 5000, paidBy: d.id, to: b.id, date: day(2), updatedAt: now },
     ],
+    extras: [],
   };
   sample.id = g.id;
   state.groups[g.id] = g; state.me[g.id] = a.id;
@@ -926,6 +1010,8 @@ const actions = {
   settings: settingsSheet, pin: pinSheet, 'import-csv': () => csvInput.click(), 'export-csv': exportCsv, 'open-link': () => openLinkSheet(),
   'new-group': () => groupSheet(),
   'edit-group': (g) => groupSheet(g),
+  categories: categoriesSheet,
+  'edit-category': (g, d) => categorySheet(g, d.key),
   share: shareSheet,
   expense: (g) => expenseSheet(g),
   settle: (g, d) => paymentSheet(g, { from: d.from, to: d.to, amount: Number(d.amount) || 0 }),
@@ -935,6 +1021,7 @@ const actions = {
   },
   'delete-entry': (g, d) => {
     const e = g.entries.find((x) => x.id === d.id);
+    if (e.type === 'expense' && !isOpen(g)) { showError(`${periodText(g)}.`); return; }
     upsert(g.entries, { ...e, deleted: true });
     sheet.close(); commit();
     toast('Buchung gelöscht', 'Rückgängig', () => {

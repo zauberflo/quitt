@@ -30,8 +30,8 @@ export async function openRoom(secret) {
 }
 
 export function toItems(g) {
-  const { members, entries, ...meta } = g;
-  return new Map([['meta', meta], ...members.map((m) => [`m-${m.id}`, m]), ...entries.map((e) => [`e-${e.id}`, e])]);
+  const { members, entries, extras = [], ...meta } = g;
+  return new Map([['meta', meta], ...members.map((m) => [`m-${m.id}`, m]), ...[...entries, ...extras].map((e) => [`e-${e.id}`, e])]);
 }
 export function fromItems(items) {
   const pick = (p) => [...items].filter(([k]) => k.startsWith(p)).map(([, v]) => v);
