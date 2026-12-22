@@ -1,11 +1,8 @@
-// Hier die Werte aus der Firebase-Konsole eintragen (siehe README).
-// Sie sind keine Geheimnisse und dürfen öffentlich im Repository stehen.
-// Solange hier `null` steht, teilt Quitt Gruppen per Momentaufnahme-Link.
-export const firebaseConfig = null;
-
-// Beispiel:
-// export const firebaseConfig = {
-//   apiKey: 'AIza…',
-//   projectId: 'quitt-12345',
-//   appId: '1:1234567890:web:abcdef',
-// };
+// Zugangsdaten der Web-App aus der Firebase-Konsole. Sie sind keine
+// Geheimnisse: Den Schutz übernehmen firestore.rules und die Verschlüsselung.
+// Mit `null` statt der Werte teilt Quitt Gruppen per Momentaufnahme-Link.
+export const firebaseConfig = {
+  apiKey: 'AIzaSyCAVX9opC6y7GEPCzXtnmVQNQcNiVx9KQ0',
+  projectId: 'quitt-eff84',
+  appId: '1:315886699450:web:ab34d3105703c773e79383',
+};
