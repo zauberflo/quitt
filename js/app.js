@@ -52,6 +52,7 @@ function avatars(g, max = 5) {
   return html`<span class="avs">${ms.slice(0, shown).map((m) => avatar(g, m.id))}${ms.length > shown && html`<span class="more">+${ms.length - shown}</span>`}</span>`;
 }
 
+const canScan = !!navigator.mediaDevices?.getUserMedia;
 const LOGO = new Safe('<svg class="logo" viewBox="6 4 50 52" aria-hidden="true"><path d="M30 35V16a19 19 0 1 0 19 19z" class="q1"/><path d="M35 30V13a17 17 0 0 1 17 17z" class="q2"/><path d="M29 12c-1-5-6-7-11-6 1 5 5 8 11 6z" class="q3"/></svg>');
 const WHOLE = new Safe('<svg class="whole" viewBox="0 0 120 120" aria-hidden="true"><circle cx="60" cy="68" r="42" class="q1"/><path d="M60 28c0-9 3-15 9-19" class="stem"/><path d="M58 22C52 8 38 4 24 9c5 14 19 20 34 13z" class="q3"/><path d="M46 70q14 15 28 0" class="smile"/><circle cx="46" cy="58" r="3"/><circle cx="74" cy="58" r="3"/></svg>');
 
@@ -174,7 +175,7 @@ function renderSide(current) {
     </section>
     <nav class="cards" aria-label="Gruppen">${groups.map((g) => groupCard(g, current))}</nav>
     <div class="stack"><button class="btn wide" data-do="new-group">${icon('plus')}Neue Gruppe</button>
-      <button class="btn wide quiet" data-do="open-link">Einladungslink einfügen</button></div>`}`;
+      <button class="btn wide quiet" data-do="open-link">${canScan ? 'QR-Code scannen oder Link einfügen' : 'Einladungslink einfügen'}</button></div>`}`;
 }
 
 const welcome = () => html`<section class="empty">
@@ -183,7 +184,7 @@ const welcome = () => html`<section class="empty">
   <p>Leg eine Gruppe an, trag Ausgaben ein, und Quitt rechnet aus, wer wem was schuldet. Ohne Konto, ohne Werbung.</p>
   <div class="row"><button class="btn primary" data-do="new-group">${icon('plus')}Gruppe anlegen</button>
   <button class="btn" data-do="demo">Beispiel ansehen</button>
-  <button class="btn quiet" data-do="open-link">Einladungslink einfügen</button>
+  <button class="btn quiet" data-do="open-link">${canScan ? 'QR-Code scannen oder Link einfügen' : 'Einladungslink einfügen'}</button>
   <button class="btn quiet" data-do="import-csv">Daten importieren</button></div>
 </section>`;
 
@@ -692,7 +693,7 @@ async function shareSheet(g) {
 
 async function liveSheet(g) {
   if (state.cloud[g.id] && sync.status(g.id) === 'renewed') {
-    openLinkSheet('Neuer Link nötig', html`<p>Jemand hat den Zugang zu „${g.name}“ erneuert. Lass dir den neuen Link schicken und füge ihn hier ein. Was du inzwischen eingetragen hast, wird dann übernommen.</p>`);
+    openLinkSheet('Neuer Link nötig', html`<p>Jemand hat den Zugang zu „${g.name}“ erneuert. Lass dir den neuen Link schicken und füge ihn hier ein${canScan && ', oder scanne den neuen QR-Code'}. Was du inzwischen eingetragen hast, wird dann übernommen.</p>`);
     return;
   }
   if (!state.cloud[g.id]) {
@@ -720,7 +721,7 @@ async function liveSheet(g) {
   }
   const url = `${location.origin}${location.pathname}#dabei=${state.cloud[g.id]}`;
   openSheet('Einladen', html`
-    <p>Lass den Code mit der Handykamera scannen oder schick den Link. Einmal öffnen genügt, danach bleibt ihr automatisch auf demselben Stand.</p>
+    <p>Wer Quitt schon nutzt, scannt den Code dort auf der Startseite. Alle anderen nehmen die Handykamera oder den Link. Einmal genügt, danach bleibt ihr automatisch auf demselben Stand.</p>
     ${qrCode(url, `QR-Code mit dem Einladungslink zu „${g.name}“`)}
     <p class="hint">Wer den Link oder den Code hat, kann alles in dieser Gruppe sehen und ändern. Soll jemand keinen Zugang mehr haben, erneuere ihn.</p>
     <input class="link" readonly aria-label="Einladungslink" value="${url}">
@@ -758,15 +759,66 @@ function renewSheet(g) {
   };
 }
 
-function openLinkSheet(title = 'Einladungslink einfügen', intro = html`<p>Kopiere den Link, den du bekommen hast, und füge ihn hier ein.</p>`) {
-  openSheet(title, html`${intro}
+const INVITE = /#(dabei|teilen)=([\w-]+)$/;
+function openLinkSheet(title = 'Gruppe beitreten', intro = html`<p>${canScan && 'Scanne den QR-Code der Gruppe. Oder kopiere'}${!canScan && 'Kopiere'} den Link, den du bekommen hast, und füge ihn hier ein.</p>`) {
+  const form = openSheet(title, html`${intro}
+    ${canScan && html`<button type="button" class="btn wide" id="scan">${icon('scan-qr-code')}QR-Code scannen</button>`}
     <label class="field"><span>Link</span><input name="link" type="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="https://…#dabei=…"></label>${errorBox}
     <div class="actions"><button class="btn primary">Öffnen</button></div>`,
   (f) => {
-    const [, kind, code] = f.link.value.trim().match(/#(dabei|teilen)=([\w-]+)$/) ?? [];
+    const [, kind, code] = f.link.value.trim().match(INVITE) ?? [];
     if (!kind) { f.link.focus(); return 'Das ist kein vollständiger Quitt-Link.'; }
     if (kind === 'dabei') join(code); else receive(code);
-  }).link.focus();
+  });
+  // Mit Scanner nicht gleich die Tastatur öffnen, sie würde den Knopf verdecken.
+  if (canScan) $('#scan', form).onclick = scanSheet; else form.link.focus();
+}
+
+/** Liest einen Einladungscode mit der Kamera. Bilder bleiben auf dem Gerät. */
+async function scanSheet() {
+  const form = openSheet('QR-Code scannen', html`
+    <p>Halte die Kamera auf den Code, den dir jemand in Quitt unter „Teilen“ zeigt.</p>
+    <video class="scan" muted playsinline aria-label="Kamerabild"></video>${errorBox}
+    <button type="button" class="btn wide quiet" data-do="open-link">Link einfügen</button>`);
+  const video = $('video', form);
+  const active = () => sheet.open && video.isConnected;
+  let stream;
+  const stop = () => stream?.getTracks().forEach((t) => t.stop());
+  sheet.addEventListener('close', stop, { once: true });
+  try {
+    const [cam, { default: readQr }] = await Promise.all([
+      navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: 'environment', width: { ideal: 1280 }, height: { ideal: 720 } } }).then((s) => (stream = s)),
+      import('./vendor/jsqr.js'),
+    ]);
+    if (!active()) return;
+    video.muted = true;
+    video.srcObject = cam;
+    await video.play();
+    const canvas = document.createElement('canvas');
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    while (active()) {
+      if (video.videoWidth) {
+        const scale = Math.min(1, 800 / Math.max(video.videoWidth, video.videoHeight));
+        const w = canvas.width = Math.round(video.videoWidth * scale), h = canvas.height = Math.round(video.videoHeight * scale);
+        ctx.drawImage(video, 0, 0, w, h);
+        const text = readQr(ctx.getImageData(0, 0, w, h).data, w, h, { inversionAttempts: 'dontInvert' })?.data;
+        const [, kind, code] = text?.match(INVITE) ?? [];
+        if (kind) {
+          sheet.close();
+          if (kind === 'dabei') join(code); else receive(code);
+          return;
+        }
+        if (text) $('.error', form).textContent = 'Das ist kein Einladungscode von Quitt.';
+      }
+      await new Promise((r) => setTimeout(r, 120));
+    }
+  } catch (err) {
+    if (!active()) return;
+    console.error(err);
+    showError(err.name === 'NotAllowedError' ? 'Quitt darf die Kamera nicht verwenden. Erlaube sie in den Einstellungen deines Browsers oder füge den Link ein.'
+      : err.name === 'NotFoundError' ? 'Dieses Gerät hat keine Kamera. Füge stattdessen den Link ein.'
+        : 'Die Kamera lässt sich gerade nicht öffnen. Versuch es noch einmal oder füge den Link ein.');
+  } finally { stop(); }
 }
 
 /** QR-Code als SVG, auf dem Gerät erzeugt: Der Link ist der Schlüssel zur Gruppe. */

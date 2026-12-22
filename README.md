@@ -59,7 +59,7 @@ Wer den Link hat, kann alles in der Gruppe sehen und ändern. Mit **Zugang erneu
 
 Ohne Firebase-Konfiguration erzeugt **Teilen** stattdessen eine Momentaufnahme, die nach neuen Einträgen erneut verschickt werden muss.
 
-Am iPhone speichern Safari und die App auf dem Home-Bildschirm getrennt. Dort hilft **Einladungslink einfügen** auf der Startseite der App.
+Am iPhone speichern Safari und die App auf dem Home-Bildschirm getrennt. Dasselbe gilt für verschiedene Browser. Dort hilft **QR-Code scannen oder Link einfügen** auf der Startseite: Die Gruppe landet dann genau dort, wo man gerade ist.
 
 In den Einstellungen auf der Startseite lässt sich eine PIN einrichten. Sie ist ein Sichtschutz und verschlüsselt die Daten auf dem Gerät nicht. Dort lässt sich auch alles als Datei sichern und wieder einspielen.
 
@@ -92,6 +92,6 @@ npm test    # Tests der Rechenlogik (Node 22)
 | `js/app.js` | Oberfläche |
 | `firestore.rules` | Zugriffsregeln der Datenbank |
 
-`js/vendor/firebase.js` ist das Firebase-SDK 13.5.1 (nur App und Firestore), mit esbuild zu einer Datei gebündelt. `js/vendor/uqr.js` ist uqr 0.1.3 (MIT) und erzeugt den QR-Code auf dem Gerät.
+`js/vendor/firebase.js` ist das Firebase-SDK 13.5.1 (nur App und Firestore), mit esbuild zu einer Datei gebündelt. `js/vendor/uqr.js` ist uqr 0.1.3 (MIT) und erzeugt den QR-Code auf dem Gerät, `js/vendor/jsqr.js` ist jsQR 1.4.0 (Apache-2.0) und liest ihn.
 
 Schriften: Bricolage Grotesque und Instrument Sans (OFL). Icons: Lucide (ISC). Lizenztexte liegen in `fonts/`, `icons/` und `js/vendor/`.
