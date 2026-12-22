@@ -30,7 +30,7 @@ test('Worker: Einrichtung, Unterschrift, nur erlaubte Ziele', async (t) => {
   assert.equal((await (await worker.fetch(new Request('https://w.example/'), env)).text()).includes(env.VAPID_KEY.trim().slice(0, 43)), false);
 
   const calls = [];
-  t.mock.method(globalThis, 'fetch', async (url, init) => { calls.push([String(url), init]); return new Response(null, { status: calls.length === 1 ? 201 : 410 }); });
+  t.mock.method(globalThis, 'fetch', async (url, init) => { calls.push([String(url), init]); return new Response(null, { status: String(url).includes('apple') ? 201 : 410 }); });
   const res = await post([
     { endpoint: 'https://web.push.apple.com/abc', body: 'AAAA' }, { endpoint: 'https://fcm.googleapis.com/fcm/send/x', body: 'AAAA' },
     { endpoint: 'https://evil.example/push.apple.com/', body: 'AAAA' }, { endpoint: 'http://web.push.apple.com/', body: 'AAAA' },
@@ -38,7 +38,7 @@ test('Worker: Einrichtung, Unterschrift, nur erlaubte Ziele', async (t) => {
   assert.deepEqual((await res.json()).status, [201, 410, 400, 400, 400, 400]);
   assert.equal(calls.length, 2);
 
-  const [, jwt, k] = /^vapid t=(.+), k=(.+)$/.exec(calls[0][1].headers.Authorization);
+  const [, jwt, k] = /^vapid t=(.+), k=(.+)$/.exec(calls.find(([u]) => u.includes('apple'))[1].headers.Authorization);
   assert.equal(k, key);
   const [h, c, s] = jwt.split('.');
   assert.equal(JSON.parse(Buffer.from(c, 'base64url')).aud, 'https://web.push.apple.com');
