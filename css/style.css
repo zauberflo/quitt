@@ -160,8 +160,15 @@ input::placeholder { color: var(--muted); opacity: .8; }
 .swatches { display: flex; flex-wrap: wrap; gap: 12px; } .swatches label { position: relative; width: 46px; height: 46px; border-radius: 50%; background: var(--t); color: #14271C; display: grid; place-items: center; } .swatches .i { display: block; opacity: 0; stroke-width: 3; } .swatches :checked + span .i { opacity: 1; }
 .people { display: grid; gap: 8px; margin: 10px 0 12px; } .people li { display: flex; align-items: center; gap: 8px; } .me { display: flex; align-items: center; gap: 6px; min-height: 44px; font-size: .9rem; } .me input { width: 20px; height: 20px; accent-color: var(--plus); margin: 0; }
 
-#toast { position: fixed; left: 50%; bottom: calc(92px + env(safe-area-inset-bottom)); transform: translate(-50%, 20px); opacity: 0; pointer-events: none; visibility: hidden; transition: .2s; background: #14271C; color: #fff; border-radius: 16px; padding: 12px 18px; display: flex; gap: 16px; align-items: center; width: max-content; max-width: calc(100vw - 32px); z-index: 9; box-shadow: var(--shadow); }
+#toast { position: fixed; inset: auto; margin: 0; border: 0; left: 50%; bottom: calc(92px + env(safe-area-inset-bottom)); transform: translate(-50%, 20px); opacity: 0; pointer-events: none; visibility: hidden; transition: .2s; background: #14271C; color: #fff; border-radius: 16px; padding: 12px 18px; display: flex; gap: 16px; align-items: center; width: max-content; max-width: calc(100vw - 32px); z-index: 9; box-shadow: var(--shadow); }
 #toast.on { opacity: 1; transform: translate(-50%, 0); pointer-events: auto; visibility: visible; } #toast button { color: #F6C62F; font-weight: 700; min-height: 32px; }
+
+.btn.quiet { background: none; color: var(--muted); } .btn.quiet:hover { background: var(--sunk); } .btn.quiet.danger { color: var(--minus); }
+.stack { display: grid; gap: 4px; }
+.opt { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; } .opt + .opt { border-top: 1px solid var(--line); padding-top: 20px; } .opt h3 { margin: 0; font: 700 1.1rem/1.2 var(--display); }
+#lock { width: 100vw; height: 100dvh; max-height: none; border-radius: 0; margin: 0; background: var(--bg); } #lock::backdrop { background: var(--bg); }
+#lock form { width: min(340px, 100% - 40px); min-height: 100%; margin: 0 auto; display: grid; align-content: center; justify-items: center; gap: 16px; text-align: center; padding: 24px 0; }
+#lock .logo { width: 72px; height: 76px; } #lock h1 { font-size: 1.9rem; letter-spacing: -.02em; } #lock .field { width: 100%; } #lock input { text-align: center; font-size: 1.5rem; letter-spacing: .3em; }
 
 @media (min-width: 620px) {
   dialog { width: 520px; margin: auto; border-radius: 26px; max-height: 90dvh; }

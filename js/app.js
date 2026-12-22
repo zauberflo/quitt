@@ -2,7 +2,8 @@ import * as L from './logic.js';
 import { ICONS } from './icons.js';
 import * as sync from './sync.js';
 import { isSecret, newSecret } from './room.js';
-import { state, load, save, absorb, upsert, onExternalChange } from './store.js';
+import * as lock from './lock.js';
+import { state, load, save, wipe, absorb, upsert, onExternalChange } from './store.js';
 
 /* ---------- Kleine Helfer ---------- */
 
@@ -67,6 +68,8 @@ function toast(text, action, run) {
   const t = $('#toast');
   t.innerHTML = html`<span>${text}</span>${action && html`<button type="button">${action}</button>`}`;
   t.classList.add('on');
+  // Als Popover liegt die Meldung auch über einem offenen Dialog.
+  if (t.showPopover) { if (t.matches(':popover-open')) t.hidePopover(); t.showPopover(); }
   if (action) $('button', t).onclick = () => { t.classList.remove('on'); run(); };
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => t.classList.remove('on'), action ? 7000 : 3500);
@@ -82,7 +85,7 @@ function syncAll() {
   if (!sync.enabled) return;
   for (const [id, secret] of Object.entries(state.cloud)) if (state.groups[id]) { sync.connect(id, secret); sync.push(id); }
 }
-const LIVE = { live: 'Live', offline: 'Offline', error: 'Kein Abgleich' };
+const LIVE = { live: 'Live', offline: 'Offline', error: 'Kein Abgleich', renewed: 'Neuer Link nötig' };
 const liveText = (gid) => (sync.enabled && state.cloud[gid] ? LIVE[sync.status(gid)] ?? LIVE.offline : '');
 sync.init({
   getGroup: (id) => state.groups[id],
@@ -96,6 +99,7 @@ sync.init({
   onStatus(id) {
     const el = $('#live');
     if (el && route().g?.id === id) { el.textContent = liveText(id); el.className = sync.status(id); }
+    if (sync.status(id) === 'renewed') toast(`Der Zugang zu „${state.groups[id]?.name}“ wurde erneuert. Lass dir den neuen Link schicken.`);
   },
 });
 
@@ -137,14 +141,15 @@ function renderSide(current) {
   const open = Object.entries(per).filter(([, v]) => v);
   return html`
     <header class="brand"><a href="#/">${LOGO}<span>Quitt</span></a>
-      <button class="icon-btn" data-do="data" aria-label="Datensicherung">${icon('download')}</button></header>
+      <button class="icon-btn" data-do="settings" aria-label="Einstellungen">${icon('settings')}</button></header>
     ${groups.length > 0 && html`<section class="total">
       <h2>Unterm Strich</h2>
       ${open.length ? open.map(([cur, v]) => html`<p class="${v > 0 ? 'plus' : 'minus'}"><span>${v > 0 ? 'Du bekommst' : 'Du schuldest'}</span><strong>${money(Math.abs(v), cur)}</strong></p>`)
     : html`<p><strong>Alles quitt.</strong></p>`}
     </section>
     <nav class="cards" aria-label="Gruppen">${groups.map((g) => groupCard(g, current))}</nav>
-    <button class="btn wide" data-do="new-group">${icon('plus')}Neue Gruppe</button>`}`;
+    <div class="stack"><button class="btn wide" data-do="new-group">${icon('plus')}Neue Gruppe</button>
+      <button class="btn wide quiet" data-do="open-link">Einladungslink einfügen</button></div>`}`;
 }
 
 const welcome = () => html`<section class="empty">
@@ -152,7 +157,8 @@ const welcome = () => html`<section class="empty">
   <h1>Teilt alles.<br>Außer Streit.</h1>
   <p>Leg eine Gruppe an, trag Ausgaben ein, und Quitt rechnet aus, wer wem was schuldet. Ohne Konto, ohne Werbung.</p>
   <div class="row"><button class="btn primary" data-do="new-group">${icon('plus')}Gruppe anlegen</button>
-  <button class="btn" data-do="demo">Beispiel ansehen</button></div>
+  <button class="btn" data-do="demo">Beispiel ansehen</button>
+  <button class="btn quiet" data-do="open-link">Einladungslink einfügen</button></div>
 </section>`;
 
 function expensesTab(g) {
@@ -496,6 +502,10 @@ async function shareSheet(g) {
 }
 
 async function liveSheet(g) {
+  if (state.cloud[g.id] && sync.status(g.id) === 'renewed') {
+    openLinkSheet('Neuer Link nötig', html`<p>Jemand hat den Zugang zu „${g.name}“ erneuert. Lass dir den neuen Link schicken und füge ihn hier ein. Was du inzwischen eingetragen hast, wird dann übernommen.</p>`);
+    return;
+  }
   if (!state.cloud[g.id]) {
     openSheet('Gemeinsam nutzen', html`
       <p>Mit einem Einladungslink führt ihr „${g.name}“ zusammen. Neue Einträge erscheinen dann automatisch bei allen.</p>
@@ -522,10 +532,51 @@ async function liveSheet(g) {
   const url = `${location.origin}${location.pathname}#dabei=${state.cloud[g.id]}`;
   openSheet('Einladen', html`
     <p>Schick diesen Link an alle, die dabei sind. Einmal öffnen genügt, danach bleibt ihr automatisch auf demselben Stand.</p>
-    <p class="hint">Wer den Link hat, kann alles in dieser Gruppe sehen und ändern. Eine einzelne Person lässt sich nicht wieder aussperren.</p>
+    <p class="hint">Wer den Link hat, kann alles in dieser Gruppe sehen und ändern. Soll jemand keinen Zugang mehr haben, erneuere ihn.</p>
     <input class="link" readonly aria-label="Einladungslink" value="${url}">
-    ${linkButtons()}`);
+    ${linkButtons()}
+    <button type="button" class="btn quiet" id="renew">Zugang erneuern …</button>`);
   bindLink(g, url);
+  $('#renew').onclick = () => renewSheet(g);
+}
+
+function renewSheet(g) {
+  const secret = newSecret();
+  openSheet('Zugang erneuern', html`
+    <p>„${g.name}“ bekommt einen neuen Einladungslink. Der alte erhält keine neuen Einträge mehr.</p>
+    <p>Schick den neuen Link danach an alle, die dabeibleiben. Ihre Einträge bleiben erhalten.</p>
+    <p class="hint">Was jemand schon auf dem Handy hat, lässt sich nicht zurückholen.</p>${errorBox}
+    <div class="actions"><button type="button" class="btn" data-do="close">Abbrechen</button><button type="button" class="btn primary" id="do-renew">Erneuern</button></div>`);
+  $('#do-renew').onclick = async (e) => {
+    const btn = e.currentTarget, old = state.cloud[g.id];
+    if (sync.status(g.id) !== 'live') { showError('Dafür muss die Gruppe live verbunden sein. Prüfe deine Verbindung.'); return; }
+    btn.disabled = true; btn.textContent = 'Wird erneuert …';
+    try { await sync.publish(g, secret); } catch (err) {
+      console.error(err);
+      if (btn.isConnected) { btn.disabled = false; btn.textContent = 'Noch einmal versuchen'; showError('Das hat nicht geklappt. Der bisherige Link gilt weiter.'); }
+      return;
+    }
+    // Inzwischen entfernt oder von jemand anderem erneuert: nichts umstellen.
+    if (!state.groups[g.id] || state.cloud[g.id] !== old || sync.status(g.id) === 'renewed') { if (btn.isConnected) sheet.close(); return; }
+    state.cloud[g.id] = secret;
+    commit();
+    if (btn.isConnected) liveSheet(g);
+    try { await sync.close(old); toast('Zugang erneuert. Schick jetzt den neuen Link.'); } catch (err) {
+      console.error(err);
+      toast('Zugang erneuert. Die anderen Geräte konnten nicht benachrichtigt werden, sag ihnen bitte selbst Bescheid.');
+    }
+  };
+}
+
+function openLinkSheet(title = 'Einladungslink einfügen', intro = html`<p>Kopiere den Link, den du bekommen hast, und füge ihn hier ein.</p>`) {
+  openSheet(title, html`${intro}
+    <label class="field"><span>Link</span><input name="link" type="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="https://…#dabei=…"></label>${errorBox}
+    <div class="actions"><button class="btn primary">Öffnen</button></div>`,
+  (f) => {
+    const [, kind, code] = f.link.value.trim().match(/#(dabei|teilen)=([\w-]+)$/) ?? [];
+    if (!kind) { f.link.focus(); return 'Das ist kein vollständiger Quitt-Link.'; }
+    if (kind === 'dabei') join(code); else receive(code);
+  }).link.focus();
 }
 
 const linkButtons = () => html`<div class="actions">${navigator.share && html`<button type="button" class="btn" id="native">${icon('share-2')}Senden</button>`}<button type="button" class="btn primary" id="copy">Link kopieren</button></div>`;
@@ -556,6 +607,7 @@ async function join(secret) {
     console.error(e);
     toast('Die Gruppe ließ sich nicht laden. Prüfe deine Verbindung und öffne den Link noch einmal.'); return;
   }
+  if (g === 'renewed') { toast('Dieser Link wurde ersetzt. Lass dir den neuen schicken.'); return; }
   if (!g) { toast('Zu diesem Link gibt es keine Gruppe. Ist er vollständig?'); return; }
   $('#toast').classList.remove('on');
   adopt(g, secret);
@@ -578,13 +630,86 @@ function adopt(g, secret) {
   (f) => { finish(new FormData(f).get('me')); });
 }
 
-/* ---------- Datensicherung ---------- */
+/* ---------- PIN ---------- */
 
-function dataSheet() {
-  openSheet('Datensicherung', html`<p>Deine Gruppen liegen in diesem Browser. Löschst du seine Daten, sind sie hier weg. Eine Sicherung schützt davor.</p>
+const lockBox = $('#lock');
+const pinField = (name, label) => html`<label class="field"><span>${label}</span><input name="${name}" type="password" inputmode="numeric" maxlength="8" autocomplete="off"></label>`;
+let locked = false;
+
+function showLock() {
+  locked = true;
+  lockBox.innerHTML = html`<form novalidate>${LOGO}<h1 id="lock-title">Quitt ist gesperrt</h1>${pinField('pin', 'PIN')}
+    <p class="error" role="alert"></p><button class="btn primary wide">Entsperren</button>
+    <button type="button" class="btn quiet wide" id="forgot">PIN vergessen?</button></form>`;
+  const form = $('form', lockBox), err = $('.error', lockBox);
+  let sure = false, busy = false;
+  form.onsubmit = async (e) => {
+    e.preventDefault();
+    if (busy) return;
+    busy = true;
+    const problem = await lock.checkPin(form.pin.value);
+    busy = false;
+    if (problem) { err.textContent = problem; form.pin.value = ''; form.pin.focus(); return; }
+    locked = false;
+    lockBox.close();
+    lockBox.innerHTML = '';
+    if (!started) start();
+  };
+  $('#forgot').onclick = (e) => {
+    if (!sure) {
+      sure = true;
+      err.textContent = 'Ohne PIN hilft nur, alle Quitt-Daten auf diesem Gerät zu löschen. Live geteilte Gruppen holst du dir danach über ihren Einladungslink zurück, alles andere ist weg.';
+      e.currentTarget.textContent = 'Alles auf diesem Gerät löschen';
+      e.currentTarget.classList.add('danger');
+      return;
+    }
+    wipe(); lock.clearPin();
+    location.reload();
+  };
+  if (!lockBox.open) lockBox.showModal();
+  form.pin.focus();
+}
+lockBox.addEventListener('cancel', (e) => e.preventDefault());
+lockBox.addEventListener('keydown', (e) => { if (e.key === 'Escape') e.preventDefault(); });
+lockBox.addEventListener('close', () => { if (locked) lockBox.showModal(); });
+let hiddenAt = 0;
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) hiddenAt = Date.now();
+  else if (!locked && lock.hasPin() && hiddenAt && Date.now() - hiddenAt > 60000) showLock();
+});
+
+function pinSheet() {
+  const has = lock.hasPin();
+  const form = openSheet(has ? 'PIN ändern' : 'PIN einrichten', html`
+    <p class="hint">Quitt fragt beim Öffnen nach der PIN und wenn du länger als eine Minute weg warst. Sie gilt nur auf diesem Gerät und schützt vor neugierigen Blicken. Eine Sperre für das ganze Handy ersetzt sie nicht.</p>
+    ${has && pinField('old', 'Bisherige PIN')}${pinField('pin', 'Neue PIN (4 bis 8 Ziffern)')}${pinField('again', 'Neue PIN wiederholen')}${errorBox}
+    <div class="actions">${has && html`<button type="button" class="btn danger" id="pin-off">PIN ausschalten</button>`}<button class="btn primary">Speichern</button></div>`,
+  (f) => {
+    if (!lock.isPin(f.pin.value)) { f.pin.focus(); return 'Die PIN braucht 4 bis 8 Ziffern.'; }
+    if (f.pin.value !== f.again.value) { f.again.focus(); return 'Die beiden Eingaben sind verschieden.'; }
+    allowed(async () => { await lock.setPin(f.pin.value); toast('PIN gespeichert'); });
+    return ' ';
+  });
+  async function allowed(run) {
+    const problem = has ? await lock.checkPin(form.old.value) : null;
+    if (problem) { showError(problem); form.old.focus(); return; }
+    await run();
+    sheet.close();
+  }
+  if (has) $('#pin-off').onclick = () => allowed(() => { lock.clearPin(); toast('PIN ausgeschaltet'); });
+  (has ? form.old : form.pin).focus();
+}
+
+/* ---------- Einstellungen ---------- */
+
+function settingsSheet() {
+  openSheet('Einstellungen', html`<section class="opt"><h3>App-Sperre</h3>
+    <p class="hint">${lock.hasPin() ? 'Eine PIN ist eingerichtet.' : 'Auf Wunsch fragt Quitt beim Öffnen nach einer PIN.'}</p>
+    <button type="button" class="btn wide" data-do="pin">${lock.hasPin() ? 'PIN ändern oder ausschalten' : 'PIN einrichten'}</button></section>
+    <section class="opt"><h3>Datensicherung</h3><p>Deine Gruppen liegen in diesem Browser. Löschst du seine Daten, sind sie hier weg. Eine Sicherung schützt davor.</p>
     ${Object.keys(state.cloud).length > 0 && html`<p class="hint">Die Datei enthält auch die Zugänge zu deinen geteilten Gruppen. Behalte sie für dich.</p>`}
     <div class="actions"><label class="btn">${icon('upload')}Einspielen<input type="file" accept="application/json,.json" class="sr"></label>
-    <button type="button" class="btn primary" id="export">${icon('download')}Sichern</button></div>`);
+    <button type="button" class="btn primary" id="export">${icon('download')}Sichern</button></div></section>`);
   $('#export').onclick = () => {
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob([JSON.stringify({ app: 'quitt', groups: state.groups, me: state.me, cloud: state.cloud }, null, 1)], { type: 'application/json' }));
@@ -637,7 +762,7 @@ function demo() {
 
 const actions = {
   close: () => sheet.close(),
-  demo, data: dataSheet,
+  demo, settings: settingsSheet, pin: pinSheet, 'open-link': () => openLinkSheet(),
   'new-group': () => groupSheet(),
   'edit-group': (g) => groupSheet(g),
   share: shareSheet,
@@ -681,11 +806,16 @@ function onRoute() {
   if (sheet.open) sheet.close();
   render();
 }
-addEventListener('hashchange', onRoute);
-onExternalChange(() => { if (sheet.open) sheet.close(); render(); syncAll(); });
 
-load();
-onRoute();
-syncAll();
-navigator.storage?.persist?.();
+let started = false;
+function start() {
+  started = true;
+  addEventListener('hashchange', onRoute);
+  onExternalChange(() => { if (sheet.open) sheet.close(); render(); syncAll(); });
+  load();
+  onRoute();
+  syncAll();
+  navigator.storage?.persist?.();
+}
+if (lock.hasPin()) showLock(); else start();
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});

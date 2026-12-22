@@ -32,13 +32,18 @@ const within = (ms, promise) => {
   return Promise.race([promise, limit]).finally(() => clearTimeout(timer));
 };
 
-/** Lädt eine Gruppe einmalig, etwa beim Öffnen eines Einladungslinks. */
+// Markiert einen Raum, dessen Zugang erneuert wurde. Als Buchung ist der
+// Datensatz ungültig und fällt beim Zusammensetzen der Gruppe heraus.
+const CLOSED = 'e-renewed';
+
+/** Lädt eine Gruppe einmalig. `null`: unbekannt, `'renewed'`: Link ersetzt. */
 export async function fetchGroup(secret) {
   const { fb, db } = await firestore();
   const crypt = await openRoom(secret);
   const snap = await within(12000, fb.getDocsFromServer(fb.collection(db, 'rooms', crypt.room, 'items')));
   const items = new Map();
   await decryptInto(items, snap.docs, crypt);
+  if (items.has(CLOSED)) return 'renewed';
   return items.has('meta') ? fromItems(items) : null;
 }
 
@@ -65,7 +70,14 @@ export async function connect(gid, secret) {
       // Nacheinander verarbeiten, damit ältere Stände neuere nicht überholen.
       c.queue = c.queue.then(async () => {
         await decryptInto(c.items, docs, c.crypt);
-        if (live.get(gid) !== c) return;
+        if (live.get(gid) !== c || c.status === 'renewed') return;
+        if (c.items.has(CLOSED)) {
+          // Ab hier nichts mehr annehmen oder senden; Lokales bleibt für den neuen Link erhalten.
+          c.online = false;
+          c.stop?.();
+          setStatus(gid, c, 'renewed');
+          return;
+        }
         c.online = !snap.metadata.fromCache;
         setStatus(gid, c, c.online ? 'live' : 'offline');
         if (docs.length && c.items.has('meta')) {
@@ -109,4 +121,12 @@ export async function publish(g, secret) {
   await within(12000, fb.getDocsFromServer(fb.collection(db, 'rooms', crypt.room, 'items'))); // erst prüfen, ob Firebase antwortet
   await within(30000, Promise.all([...toItems(g)].map(async ([name, v]) =>
     fb.setDoc(fb.doc(db, 'rooms', crypt.room, 'items', name), { u: v.updatedAt, d: fb.Bytes.fromUint8Array(await crypt.seal(name, v)) }))));
+}
+
+/** Sagt allen Geräten im alten Raum, dass es einen neuen Link gibt. */
+export async function close(secret) {
+  const { fb, db } = await firestore();
+  const crypt = await openRoom(secret), u = Date.now();
+  const d = fb.Bytes.fromUint8Array(await crypt.seal(CLOSED, { id: 'renewed', updatedAt: u }));
+  await within(12000, fb.setDoc(fb.doc(db, 'rooms', crypt.room, 'items', CLOSED), { u, d }));
 }

@@ -38,11 +38,13 @@ Eine Anmeldung (Firebase Authentication) ist nicht nötig. Die Werte aus Schritt
 
 Namen, Beträge und Titel werden auf dem Gerät verschlüsselt (AES-GCM). Der Schlüssel steckt im Link hinter dem `#` und wird nicht übertragen. Firebase sieht IP-Adressen, Zeitpunkte sowie Anzahl und Größe der Einträge.
 
-Wer den Link hat, kann alles in der Gruppe sehen und ändern. Er lässt sich nicht für einzelne Personen sperren. Geht er auf allen Geräten verloren, sind die Daten bei Firebase nicht mehr lesbar.
+Wer den Link hat, kann alles in der Gruppe sehen und ändern. Mit **Zugang erneuern** bekommt die Gruppe einen neuen Link, und der alte erhält keine neuen Einträge mehr. Alle anderen Geräte sehen dann einen Hinweis und brauchen den neuen Link. Geht er auf allen Geräten verloren, sind die Daten bei Firebase nicht mehr lesbar.
 
 Ohne Firebase-Konfiguration erzeugt **Teilen** stattdessen eine Momentaufnahme, die nach neuen Einträgen erneut verschickt werden muss.
 
-Über das Download-Symbol auf der Startseite lässt sich alles als Datei sichern und wieder einspielen.
+Am iPhone speichern Safari und die App auf dem Home-Bildschirm getrennt. Dort hilft **Einladungslink einfügen** auf der Startseite der App.
+
+In den Einstellungen auf der Startseite lässt sich eine PIN einrichten. Sie ist ein Sichtschutz und verschlüsselt die Daten auf dem Gerät nicht. Dort lässt sich auch alles als Datei sichern und wieder einspielen.
 
 ## Entwickeln
 
@@ -59,6 +61,7 @@ npm test    # Tests der Rechenlogik (Node 22)
 | `js/store.js` | Speichern im Browser |
 | `js/room.js` | Verschlüsselung für den Abgleich |
 | `js/sync.js` | Live-Abgleich über Firestore |
+| `js/lock.js` | Optionale PIN |
 | `js/app.js` | Oberfläche |
 | `firestore.rules` | Zugriffsregeln der Datenbank |
 

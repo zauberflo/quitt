@@ -25,6 +25,10 @@ export function load() {
 export function save() {
   localStorage.setItem(KEY, JSON.stringify({ groups: state.groups, me: state.me, cloud: state.cloud }));
 }
+export function wipe() {
+  localStorage.removeItem(KEY);
+  localStorage.removeItem(`${KEY}.defekt`);
+}
 export function absorb(group) {
   const old = state.groups[group.id];
   // Am Objekt ändern, nicht ersetzen: offene Dialoge halten eine Referenz darauf.

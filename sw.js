@@ -1,6 +1,6 @@
 // Netz zuerst, Cache als Rückfall: online immer aktuell, offline trotzdem nutzbar.
-const CACHE = 'quitt-2';
-const SHELL = ['./', 'css/style.css', 'js/app.js', 'js/logic.js', 'js/store.js', 'js/icons.js', 'js/room.js', 'js/sync.js',
+const CACHE = 'quitt-3';
+const SHELL = ['./', 'css/style.css', 'js/app.js', 'js/logic.js', 'js/store.js', 'js/icons.js', 'js/room.js', 'js/lock.js', 'js/sync.js',
   'js/firebase-config.js', 'js/vendor/firebase.js',
   'fonts/bricolage.woff2', 'fonts/instrument.woff2', 'icons/icon.svg', 'icons/icon-192.png', 'manifest.webmanifest'];
 
