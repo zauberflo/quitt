@@ -60,7 +60,7 @@ export function setupKeyboard() {
     start = null;
     if (!tapped) return;
     e.preventDefault();
-    target.click();
+    (target.control ?? target).click(); // das Kästchen selbst, damit das Textfeld aktiv bleibt
   }, { passive: false });
   update();
 }
