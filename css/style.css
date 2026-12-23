@@ -118,6 +118,10 @@ body:not(.in-group):not(.no-groups) #main { display: none; }
 .entry:hover { background: color-mix(in srgb, var(--sunk) 55%, transparent); } .entry:focus-visible { outline-offset: -3px; }
 .date { width: 30px; text-align: center; font-size: .75rem; color: var(--muted); line-height: 1.2; flex: none; } .date b { display: block; font: 650 1.1rem/1.1 var(--display); color: var(--ink); }
 .cat { width: 40px; height: 40px; border-radius: 13px; background: var(--sunk); display: grid; place-items: center; flex: none; }
+/* Wer beteiligt ist: kleine Aufteilung an der Ecke des Symbols */
+.entry .cat { position: relative; } .entry:not(.pay) .cat > .i { translate: -3px -3px; }
+.mini { position: absolute; right: -8px; bottom: -8px; padding: 2px; border-radius: 50%; background: var(--surface); } .mini .pie { width: 24px; } .mini .pie path { stroke-width: 4; } .mini .pie circle:not(.pie-bg) { stroke: none; }
+.entry:hover .mini { background: color-mix(in srgb, var(--sunk) 55%, var(--surface)); }
 .pay .cat { background: color-mix(in srgb, var(--plus) 16%, transparent); color: var(--plus); }
 .what { flex: 1; min-width: 0; } .what b { font-weight: 600; overflow-wrap: anywhere; hyphens: auto; } .entry .what b, .entry small { display: block; } .entry small { color: var(--muted); }
 .amt { text-align: right; white-space: nowrap; } .amt b { font-weight: 650; } .entry .amt .plus { color: var(--plus); } .entry .amt .minus { color: var(--minus); }

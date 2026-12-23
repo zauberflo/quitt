@@ -64,6 +64,7 @@ export const TOPICS = [
       '„Du schuldest“ und Minus: Andere haben für dich mitbezahlt. Du musst noch zahlen.',
       '„Du bist quitt“: Alles erledigt.',
       'Bei einer einzelnen Ausgabe zeigt die kleine Zahl, was sie für dich ausmacht. „ohne dich“ heißt, du warst nicht beteiligt.',
+      'Der kleine bunte Kreis daneben zeigt, wer sich die Ausgabe teilt. Jede Farbe ist eine Person. Tippe auf den Eintrag, dann siehst du die Namen.',
     ] },
   { key: 'abgleich', icon: 'wifi', title: 'Die anderen sehen etwas anderes als ich', group: true,
     steps: [
