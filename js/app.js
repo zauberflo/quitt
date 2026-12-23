@@ -287,7 +287,7 @@ function statsTab(g) {
       <tbody>${L.membersOf(g).map((m) => html`<tr><th scope="row"><span class="who">${avatar(g, m.id)}${who(g, m.id)}</span></th><td>${money(paid[m.id] ?? 0, g.currency)}</td><td>${money(used[m.id] ?? 0, g.currency)}</td></tr>`)}</tbody></table></section>`;
 }
 
-const TABS = { ausgaben: ['Ausgaben', expensesTab], salden: ['Salden', balancesTab], auswertung: ['Auswertung', statsTab] };
+const TABS = { ausgaben: ['Ausgaben', expensesTab, 'receipt-text'], salden: ['Salden', balancesTab, 'scale'], auswertung: ['Auswertung', statsTab, 'chart-pie'] };
 
 function renderGroup(g, tab) {
   if (!TABS[tab]) tab = 'ausgaben';
@@ -306,6 +306,12 @@ function renderGroup(g, tab) {
     <div class="content">${TABS[tab][1](g)}</div>`;
 }
 const fab = (g) => (isOpen(g) ? html`<button class="fab" data-do="expense">${icon('plus')}Ausgabe</button>` : html`<button class="fab" data-do="settle">${icon('handshake')}Rückzahlung</button>`);
+// Seitenleiste in der Uhrzeit-Spalte am iPhone Duo. Sie ersetzt dort Reiter, Zurück und den Knopf unten rechts.
+const railButton = (action, name, label, cls) => html`<button class="${cls}" data-do="${action}">${icon(name)}<span>${label}</span></button>`;
+const rail = (g, tab) => (g ? html`${railButton('home', 'house', 'Startseite')}
+    ${Object.entries(TABS).map(([k, [label, , name]]) => html`<a href="#/g/${g.id}/${k}" ${k === tab && new Safe('aria-current="page"')}>${icon(name)}<span>${label}</span></a>`)}
+    ${isOpen(g) ? railButton('expense', 'plus', 'Ausgabe', 'add') : railButton('settle', 'handshake', 'Rückzahlung', 'add')}`
+  : html`${railButton('settings', 'settings', 'Einstellungen')}${railButton('help', 'circle-help', 'Hilfe')}${railButton('new-group', 'plus', 'Neue Gruppe', 'add')}`);
 const toTop = () => { scrollTo(0, 0); $('#main').scrollTop = 0; };
 
 let lastView = '';
@@ -321,6 +327,8 @@ function render() {
   $('#main').innerHTML = g ? renderGroup(g, tab)
     : Object.keys(state.groups).length ? html`<section class="empty pick">${WHOLE}<h1>Wer war dran?</h1><p>Wähl links eine Gruppe aus.</p></section>` : welcome();
   $('#action').innerHTML = g ? fab(g) : '';
+  $('#rail').innerHTML = rail(g, TABS[tab] ? tab : 'ausgaben');
+  $('#rail').className = g ? `t-${g.theme}` : '';
   document.body.classList.toggle('in-group', !!g);
   document.body.classList.toggle('no-groups', !Object.keys(state.groups).length);
   document.title = g ? `${g.name} – Quitt` : 'Quitt – Ausgaben fair teilen';

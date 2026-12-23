@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { duoPose, isDuo, roomAboveKeyboard } from '../js/screen.js';
+import { duoPose, isDuo, railSide, roomAboveKeyboard } from '../js/screen.js';
 
 test('iPhone Duo: Spalte außen hochkant und innen quer, mit und ohne Streifen', () => {
   assert.equal(duoPose(382, 678).width, 466);
@@ -28,4 +28,11 @@ test('Platz über der Tastatur', () => {
 });
 test('keine Tastatur: Browserleisten, Zoom, unsinnige Werte', () => {
   for (const v of [{ height: 600, scale: 1 }, { height: 339, scale: 2 }, { height: -20, scale: 1 }]) assert.equal(roomAboveKeyboard({ offsetTop: 0, ...v }, 678, 678), null);
+});
+test('Seitenleiste nur, wo iOS eine Spalte meldet und genug Höhe da ist', () => {
+  assert.equal(railSide(0, 84, 678), 'right');
+  assert.equal(railSide(84, 0, 669), 'left');
+  assert.equal(railSide(0, 0, 678), '');
+  assert.equal(railSide(59, 59, 700), '');
+  assert.equal(railSide(0, 84, 466), '');
 });
