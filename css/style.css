@@ -25,7 +25,8 @@
 .t-quitte { --t: #F6C62F; } .t-pflaume { --t: #C9ABEE; } .t-himbeere { --t: #F69AAE; }
 .t-salbei { --t: #A3D3AC; } .t-himmel { --t: #9CCBF2; } .t-aprikose { --t: #FBB37C; }
 
-* { box-sizing: border-box; }
+/* Doppeltes Tippen soll nicht zoomen. Mit zwei Fingern geht es weiterhin. */
+* { box-sizing: border-box; touch-action: manipulation; }
 html { -webkit-text-size-adjust: 100%; }
 body { margin: 0; padding: 0 var(--right) 0 var(--left); background: var(--bg); color: var(--ink); font: 400 16px/1.45 Instrument, system-ui, sans-serif; -webkit-tap-highlight-color: transparent; }
 h1, h2, p, ul, fieldset { margin: 0; padding: 0; }

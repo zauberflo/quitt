@@ -7,8 +7,9 @@
 const COLUMN = 84;
 const POSES = [{ width: 466, height: 678 }, { width: 951, height: 669 }]; // außen hochkant, innen quer
 
-/** Maße des ganzen Bildschirms, wenn die Spalte rechts steht, sonst null. */
-export const duoPose = (width, height) => POSES.find((p) => Math.abs(p.height - height) <= 1
+/** Maße des ganzen Bildschirms, wenn die Spalte rechts steht, sonst null.
+ *  Weniger Höhe ist erlaubt: Bei offener Tastatur darf das viewport-Tag nicht wechseln, sonst springt der Zoom. */
+export const duoPose = (width, height) => POSES.find((p) => height <= p.height + 1
   && [p.width, p.width - COLUMN].some((w) => Math.abs(w - width) <= 1)) ?? null;
 
 /** Das Duo meldet auch aufgeklappt den äußeren Bildschirm; die inneren Maße zur Sicherheit. */
@@ -38,7 +39,7 @@ export function setupScreen() {
   const fit = () => {
     if (typing() || Math.abs((window.visualViewport?.scale ?? 1) - 1) > 0.01) return;
     const pose = duoPose(innerWidth, innerHeight);
-    const content = pose ? `width=${pose.width}, height=${pose.height}, initial-scale=1, viewport-fit=cover` : original;
+    const content = pose ? `width=${pose.width}, height=${pose.height}, initial-scale=1, minimum-scale=1, viewport-fit=cover` : original;
     if (meta.content !== content) meta.content = content;
     mark();
   };
