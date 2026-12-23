@@ -252,13 +252,32 @@ details summary { font-weight: 600; min-height: 44px; display: flex; align-items
   .app.column .hero { background: linear-gradient(to left, rgb(17 28 22 / .85) 45px, transparent calc(var(--right) + 8px)), var(--t); }
 }
 @media (min-width: 900px), (min-width: 660px) and (min-height: 560px) {
-  .app .shell { padding: 0; gap: 0; grid-template-rows: 100%; }
+  .app .shell { padding: 0; gap: 0; grid-template-rows: 100%; grid-template-columns: calc(clamp(268px, 36vw, 340px) + var(--left)) minmax(0, 1fr); }
   .app #side { position: static; padding: calc(16px + var(--top)) var(--gap) calc(24px + env(safe-area-inset-bottom)) calc(var(--edge) + var(--left)); }
   .app #main { padding: 0 calc(var(--edge) + var(--right)) 0 0; }
   .app .hero { margin: 0 calc(-1 * (var(--edge) + var(--right))) 0 0; padding: calc(16px + var(--top)) calc(var(--edge) + var(--right)) 24px 24px; border-radius: 0 0 0 28px; }
 }
 /* Ohne Gruppen stehen Kopfzeile und Begrüßung untereinander und rollen gemeinsam. */
 .app .no-groups .shell { overflow-y: auto; } .app .no-groups #side, .app .no-groups #main { height: auto; overflow: visible; } .app .no-groups #side { padding-right: calc(16px + var(--right)); }
+/* Seitenleiste in der Uhrzeit-Spalte (iPhone Duo), unterhalb von Uhr und Akku */
+.probe { position: fixed; inset: 0; visibility: hidden; pointer-events: none; padding: 0 env(safe-area-inset-right, 0px) 0 env(safe-area-inset-left, 0px); }
+#rail { display: none; }
+[data-rail] #rail { position: fixed; inset: 0 0 0 auto; z-index: 4; width: var(--right); display: grid; align-content: space-evenly; justify-items: center; padding: 160px 2px calc(6px + env(safe-area-inset-bottom)); background: var(--t, var(--bg)); color: #14271C; }
+[data-rail=left] #rail { inset: 0 auto 0 0; width: var(--left); }
+#rail:not([class^=t-]) { color: var(--ink); }
+#rail a, #rail button { width: 80px; min-height: 52px; padding: 6px 0; display: grid; gap: 3px; place-items: center; align-content: center; border-radius: 16px; font-size: .73rem; font-weight: 600; letter-spacing: -.01em; line-height: 1.1; text-align: center; }
+#rail .i { width: 23px; height: 23px; }
+#rail a[aria-current] { background: rgb(255 255 255 / .5); }
+#rail .add .i { width: 50px; height: 50px; padding: 12px; border-radius: 17px; background: var(--leaf); color: var(--on-leaf); }
+[data-rail] :is(.tabs, .fab, .back), [data-rail] body:not(.in-group) .brand .tools { display: none; }
+[data-rail] .content { padding-top: 16px; padding-bottom: calc(24px + env(safe-area-inset-bottom)); }
+[data-rail] #toast { bottom: calc(20px + env(safe-area-inset-bottom)); }
+/* Kopf und Leiste gehen ineinander über. */
+[data-rail=right] .hero { border-bottom-right-radius: 0; }
+@media (prefers-color-scheme: dark) { /* Uhr und Akku sind dann weiß. */
+  [data-rail] #rail { background: var(--bg); color: var(--ink); } #rail a[aria-current] { background: var(--surface); }
+  [data-rail] .hero { margin-right: 0; padding-right: 16px; border-bottom-right-radius: 28px; }
+}
 /* Halb aufgeklappt wie ein Buch: Die Trennung liegt genau im Falz. */
 @media (horizontal-viewport-segments: 2) {
   .app .shell { max-width: none; grid-template-columns: env(viewport-segment-width 0 0, 50%) minmax(0, 1fr); column-gap: calc(env(viewport-segment-left 1 0, 0px) - env(viewport-segment-right 0 0, 0px)); }

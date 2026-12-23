@@ -2,8 +2,9 @@
 //
 // Am iPhone Duo steht die Uhr nicht oben, sondern in einer 84 Punkt breiten Spalte am rechten Rand.
 // Apps auf dem Home-Bildschirm bekommen von iOS nur den Platz daneben, die Spalte bleibt ein leerer Streifen.
-// Mit festen Maßen im viewport-Tag reicht die Seite bis zum Rand. iOS nimmt in der Spalte keine
-// Berührungen an und meldet sie nicht immer als Sicherheitsabstand, deshalb hält das CSS sie selbst frei.
+// Mit festen Maßen im viewport-Tag reicht die Seite bis zum Rand. Meldet iOS die Spalte als Sicherheitsabstand
+// (27.1), zieht die Navigation dorthin um (`data-rail`). Sonst (27.2) nimmt iOS dort keine Berührungen an,
+// dann hält das CSS die Spalte nur frei (Klasse `column`).
 const COLUMN = 84;
 const POSES = [{ width: 466, height: 678 }, { width: 951, height: 669 }]; // außen hochkant, innen quer
 
@@ -65,6 +66,9 @@ export function setupKeyboard() {
   update();
 }
 
+/** Seite, auf der das System eine Spalte mit Uhr freihält, sonst ''. Niedrige Fenster haben keinen Platz für die Leiste. */
+export const railSide = (left, right, height) => (height < 520 || Math.abs(right - left) < 60 ? '' : right > left ? 'right' : 'left');
+
 export function setupScreen() {
   const root = document.documentElement;
   const installed = navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
@@ -80,11 +84,19 @@ export function setupScreen() {
   const meta = document.querySelector('meta[name=viewport]');
   const original = meta.content;
   // Die Spalte nur freihalten, wenn die Seite wirklich bis zum Rand reicht. innerWidth zeigt das nicht an.
+  const probe = document.createElement('div');
+  probe.className = 'probe';
+  document.body.append(probe);
   const mark = () => {
     const pose = duoPose(innerWidth, innerHeight);
-    root.classList.toggle('column', !!pose && root.clientWidth >= pose.width - 1);
+    const { paddingLeft, paddingRight } = getComputedStyle(probe);
+    const side = railSide(parseFloat(paddingLeft), parseFloat(paddingRight), root.clientHeight);
+    if (side) root.dataset.rail = side; else delete root.dataset.rail;
+    root.classList.toggle('column', !side && !!pose && root.clientWidth >= pose.width - 1);
   };
-  new ResizeObserver(mark).observe(root);
+  const watch = new ResizeObserver(mark);
+  watch.observe(root);
+  watch.observe(probe); // meldet auch, wenn sich nur die Abstände ändern
   const fit = () => {
     if (typing() || Math.abs((window.visualViewport?.scale ?? 1) - 1) > 0.01) return;
     const pose = duoPose(innerWidth, innerHeight);

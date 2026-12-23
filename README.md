@@ -91,7 +91,7 @@ npm test    # Tests der Rechenlogik (Node 22)
 | `js/csv.js` | CSV-Import und -Export |
 | `js/lock.js` | Optionale PIN |
 | `js/help.js` | Texte der Hilfe |
-| `js/screen.js` | App-Gerüst fürs Handy, iPhone Duo |
+| `js/screen.js` | App-Gerüst fürs Handy, Seitenleiste am iPhone Duo |
 | `js/app.js` | Oberfläche |
 | `firestore.rules` | Zugriffsregeln der Datenbank |
 
