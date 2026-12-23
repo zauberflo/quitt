@@ -142,6 +142,16 @@ table { width: 100%; border-collapse: collapse; margin-top: 12px; } th { text-al
 .whole { width: 170px; } .small .whole { width: 104px; } .whole .stem, .whole .smile { fill: none; stroke: #5B4210; stroke-width: 4; stroke-linecap: round; } .whole circle:not(.q1) { fill: #5B4210; }
 @media (prefers-color-scheme: dark) { .whole .stem { stroke: #B08A3A; } }
 
+/* Hilfe */
+.tools { display: flex; align-items: center; gap: 4px; }
+.help-btn { display: flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 14px 0 10px; border-radius: 22px; font-weight: 600; flex: none; } .help-btn:hover { background: rgb(128 150 135 / .22); }
+.ask { margin: 0 0 4px; font: 700 1.1rem/1.2 var(--display); }
+.steps { list-style: none; counter-reset: s; margin: 0; padding: 0; display: grid; gap: 16px; } .steps li { counter-increment: s; display: grid; grid-template-columns: 34px minmax(0, 1fr); gap: 12px; font-size: 1.05rem; } .steps li > span { padding-top: 4px; }
+.steps li::before { content: counter(s); width: 34px; height: 34px; border-radius: 50%; background: var(--quince); color: #14271C; display: grid; place-items: center; font: 700 1rem/1 var(--display); }
+.steps .i, .note .i { display: inline-block; vertical-align: -4px; }
+.note { background: var(--bg); border-radius: var(--r); padding: 14px 16px; }
+.account .pays li { min-height: 0; display: grid; } .btn.name { white-space: normal; overflow-wrap: anywhere; padding-block: 8px; }
+
 /* Dialog */
 dialog { border: 0; padding: 0; color: inherit; background: var(--surface); width: 100%; max-width: 100%; margin: auto 0 0; max-height: calc(100dvh - max(6dvh, var(--top) + 10px)); border-radius: 26px 26px 0 0; overflow: auto; overscroll-behavior: contain; box-shadow: var(--shadow); }
 dialog[open] { animation: up .24s cubic-bezier(.2, .8, .3, 1); } @keyframes up { from { transform: translateY(40px); opacity: 0; } }
@@ -213,7 +223,7 @@ details summary { font-weight: 600; min-height: 44px; display: flex; align-items
   #side { padding: 0; position: sticky; top: calc(20px + var(--top)); align-self: start; max-height: calc(100vh - 40px - var(--top)); overflow-y: auto; padding: 4px 8px; }
   .card[aria-current] { box-shadow: 0 0 0 3px var(--bg), 0 0 0 6px var(--ink); } .cards { padding: 6px; margin: 0 -6px 14px; }
   .hero { border-radius: 28px; padding: 16px 28px 26px; } .tabs, .content { padding-left: 0; padding-right: 0; }
-  .pick { padding-top: 14vh; }
+  .pick { padding-top: 14vh; } .bar-top .help-btn { display: none; } /* steht schon links */
   .fab { right: max(24px + var(--right), calc(50vw - 536px)); }
 }
 @media (prefers-reduced-motion: reduce) { *, ::backdrop { animation: none !important; transition: none !important; } }
