@@ -15,7 +15,7 @@ Gemeinsame Ausgaben fair teilen: für WG, Urlaub oder den Abend zu viert. Ohne K
 - Auswertung nach Kategorie und Person, dazu „Wer ist dran?“ für die nächste Rechnung
 - Neue Einträge der anderen sind markiert, auf Wunsch mit Benachrichtigung
 - Hilfe in einfachen Schritten, mit einem Knopf direkt zur passenden Stelle
-- Hell und dunkel, Handy und Desktop, offline nutzbar und als App installierbar
+- Hell und dunkel, Handy, Klapphandy und Desktop, offline nutzbar und als App installierbar
 
 ## Veröffentlichen
 
@@ -91,6 +91,7 @@ npm test    # Tests der Rechenlogik (Node 22)
 | `js/csv.js` | CSV-Import und -Export |
 | `js/lock.js` | Optionale PIN |
 | `js/help.js` | Texte der Hilfe |
+| `js/screen.js` | App-Gerüst fürs Handy, iPhone Duo |
 | `js/app.js` | Oberfläche |
 | `firestore.rules` | Zugriffsregeln der Datenbank |
 
