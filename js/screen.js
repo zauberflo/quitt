@@ -16,6 +16,39 @@ export const duoPose = (width, height) => POSES.find((p) => height <= p.height +
 export const isDuo = ({ width, height }, ratio) => ratio === 3
   && ['466x678', '669x951'].includes(`${Math.min(width, height)}x${Math.max(width, height)}`);
 
+/** Platz über der Tastatur: sichtbare Höhe und Abstand nach unten. null, wenn keine Tastatur offen ist.
+ *  `full` ist die größte bisher gesehene Höhe, `page` die Höhe, auf die sich feste Elemente beziehen. */
+export function roomAboveKeyboard({ height, offsetTop, scale }, full, page) {
+  if (Math.abs(scale - 1) > 0.01 || height < 100 || full - height < 120) return null; // gezoomt, unsinnig oder nur Browserleisten
+  return { height: Math.round(height), bottom: Math.max(0, Math.round(page - offsetTop - height)) };
+}
+
+/** Bei offener Tastatur rückt das Formular zusammen (Klasse `keys`), damit Feld und Speichern sichtbar bleiben. */
+export function setupKeyboard() {
+  const view = window.visualViewport;
+  if (!view || !matchMedia('(pointer: coarse)').matches) return;
+  const root = document.documentElement;
+  const writing = () => document.activeElement?.matches('input:not([type=radio], [type=checkbox], [type=file], [type=date]), textarea');
+  let width = 0, full = 0;
+  const update = () => {
+    if (innerWidth !== width) { width = innerWidth; full = 0; }
+    full = Math.max(full, innerHeight, view.height * view.scale);
+    const room = writing() ? roomAboveKeyboard(view, full, root.clientHeight) : null;
+    const opened = room && !root.classList.contains('keys');
+    root.classList.toggle('keys', !!room);
+    root.classList.toggle('keys-tight', !!room && room.height < 260);
+    if (!room) return;
+    root.style.setProperty('--room', `${room.height}px`);
+    root.style.setProperty('--below', `${room.bottom}px`);
+    if (opened) document.activeElement.scrollIntoView({ block: 'nearest' });
+  };
+  view.addEventListener('resize', update);
+  view.addEventListener('scroll', update);
+  document.addEventListener('focusin', update);
+  document.addEventListener('focusout', () => setTimeout(update, 100)); // beim Wechsel ins nächste Feld nicht flackern
+  update();
+}
+
 export function setupScreen() {
   const root = document.documentElement;
   const installed = navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
