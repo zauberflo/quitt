@@ -8,7 +8,7 @@ import * as lock from './lock.js';
 import { TOPICS, pieces } from './help.js';
 import { encode as encodeQr } from './vendor/uqr.js';
 import { state, sample, load, save, wipe, absorb, upsert, onExternalChange } from './store.js';
-import { setupScreen } from './screen.js';
+import { setupKeyboard, setupScreen } from './screen.js';
 
 /* ---------- Kleine Helfer ---------- */
 
@@ -1385,5 +1385,6 @@ function start() {
   navigator.storage?.persist?.();
 }
 setupScreen();
+setupKeyboard();
 if (lock.hasPin()) showLock(); else start();
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});

@@ -260,6 +260,17 @@ details summary { font-weight: 600; min-height: 44px; display: flex; align-items
   .app .shell { max-width: none; grid-template-columns: env(viewport-segment-width 0 0, 50%) minmax(0, 1fr); column-gap: calc(env(viewport-segment-left 1 0, 0px) - env(viewport-segment-right 0 0, 0px)); }
   .app dialog:not(#lock) { left: env(viewport-segment-left 1 0, 50%); width: auto; max-width: min(520px, env(viewport-segment-width 1 0, 50%) - 16px - var(--right)); }
 }
+/* Offene Tastatur (js/screen.js): Das Formular sitzt darüber und rückt zusammen, Speichern bleibt sichtbar. */
+.keys #sheet { top: 0; bottom: var(--below); margin-top: auto; margin-bottom: 0; max-height: calc(var(--room) - var(--top) - 6px); border-radius: 20px 20px 0 0; scroll-padding: 56px 0 72px; }
+.keys #sheet header { padding: 4px 6px 0 20px; } .keys #sheet header h2 { font-size: 1.1rem; }
+.keys .sheet-body { gap: 12px; padding: 2px 20px 0; }
+.keys .sheet-body > .actions { position: sticky; bottom: 0; z-index: 1; background: var(--surface); margin: 0 -20px; padding: 8px 20px; } .keys .sheet-body > .actions .btn { min-height: 44px; }
+.keys .top { grid-template-columns: minmax(0, 1fr) 76px; } .keys .pie { width: 76px; }
+.keys .amount { margin-bottom: 8px; } .keys .amount input { font-size: 1.8rem; padding: 0; }
+.keys .field input, .keys .field select { min-height: 44px; }
+.keys #sheet legend, .keys .field > span:not(.sr) { margin-bottom: 4px; }
+.keys .split label { min-height: 46px; }
+.keys-tight #sheet { scroll-padding-top: 8px; } .keys-tight #sheet header { position: static; }
 @media (prefers-reduced-motion: reduce) { *, ::backdrop { animation: none !important; transition: none !important; } }
 
 /* Mit der Maus lässt sich nicht wischen: alles zeigen statt seitlich rollen. */
