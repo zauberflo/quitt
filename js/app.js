@@ -5,6 +5,7 @@ import * as push from './push.js';
 import { isSecret, newSecret, roomTag } from './room.js';
 import * as csv from './csv.js';
 import * as lock from './lock.js';
+import { TOPICS, pieces } from './help.js';
 import { encode as encodeQr } from './vendor/uqr.js';
 import { state, sample, load, save, wipe, absorb, upsert, onExternalChange } from './store.js';
 
@@ -157,6 +158,8 @@ function groupCard(g, current) {
   </a>`;
 }
 
+const helpButton = html`<button class="help-btn" data-do="help">${icon('circle-help')}Hilfe</button>`;
+
 function renderSide(current) {
   const groups = groupList();
   const per = {};
@@ -167,7 +170,7 @@ function renderSide(current) {
   const open = Object.entries(per).filter(([, v]) => v);
   return html`
     <header class="brand"><button data-do="home" aria-label="Quitt, zur Startseite">${LOGO}<span>Quitt</span></button>
-      <button class="icon-btn" data-do="settings" aria-label="Einstellungen">${icon('settings')}</button></header>
+      <span class="tools">${helpButton}<button class="icon-btn" data-do="settings" aria-label="Einstellungen">${icon('settings')}</button></span></header>
     ${groups.length > 0 && html`<section class="total">
       <h2>Unterm Strich</h2>
       ${open.length ? open.map(([cur, v]) => html`<p class="${v > 0 ? 'plus' : 'minus'}"><span>${v > 0 ? 'Du bekommst' : 'Du schuldest'}</span><strong>${money(Math.abs(v), cur)}</strong></p>`)
@@ -185,7 +188,8 @@ const welcome = () => html`<section class="empty">
   <div class="row"><button class="btn primary" data-do="new-group">${icon('plus')}Gruppe anlegen</button>
   <button class="btn" data-do="demo">Beispiel ansehen</button>
   <button class="btn quiet" data-do="open-link">${canScan ? 'QR-Code scannen oder Link einfügen' : 'Einladungslink einfügen'}</button>
-  <button class="btn quiet" data-do="import-csv">Daten importieren</button></div>
+  <button class="btn quiet" data-do="import-csv">Daten importieren</button>
+  <button class="btn quiet" data-do="help">Wie funktioniert das?</button></div>
 </section>`;
 
 let query = '';
@@ -286,7 +290,7 @@ function renderGroup(g, tab) {
   if (!TABS[tab]) tab = 'ausgaben';
   const b = balanceWords(g, L.balances(g));
   return html`<header class="hero t-${g.theme}">
-      <div class="bar-top"><button class="back" data-do="home">${icon('arrow-left')}Startseite</button><span class="gap"></span><span id="live" class="${sync.status(g.id)}" role="status">${liveText(g.id)}</span></div>
+      <div class="bar-top"><button class="back" data-do="home">${icon('arrow-left')}Startseite</button><span class="gap"></span><span id="live" class="${sync.status(g.id)}" role="status">${liveText(g.id)}</span>${helpButton}</div>
       <div class="title"><h1>${g.name}</h1>
         <button class="icon-btn" data-do="share" aria-label="Gruppe teilen">${icon('share-2')}</button>
         <button class="icon-btn" data-do="edit-group" aria-label="Gruppe bearbeiten">${icon('settings')}</button></div>${g.id === sample.id && html`<p class="sample">Beispiel zum Ausprobieren. Es wird nicht gespeichert.</p>`}
@@ -1032,6 +1036,59 @@ function pinSheet() {
   (has ? form.old : form.pin).focus();
 }
 
+/* ---------- Hilfe ---------- */
+
+/** Sagt in ganzen Sätzen, was die Person in dieser Gruppe gerade tun muss. */
+function helpStatus(g) {
+  const me = state.me[g.id];
+  if (!me) return html`<section class="account"><h3>Quitt weiß noch nicht, wer du bist</h3><p>Markiere deinen Namen mit „Ich“ und tippe auf „Speichern“.</p><button type="button" class="btn wide" data-do="edit-group">Sagen, wer ich bin</button></section>`;
+  if (!L.liveEntries(g).length) return html`<section class="account"><h3>Hier ist noch nichts eingetragen</h3><p>Hast du etwas für die Gruppe bezahlt? Dann trag es ein.</p></section>`;
+  const pays = L.settlements(L.balances(g));
+  const owe = pays.filter((p) => p.from === me), get = pays.filter((p) => p.to === me);
+  if (owe.length) {
+    return html`<section class="account"><h3>Du musst noch zahlen</h3><ul class="pays">${owe.map((p) => html`<li>${avatar(g, p.to)}<span class="what">an <b>${nameOf(g, p.to)}</b></span><b class="num">${money(p.amount, g.currency)}</b>
+      <button type="button" class="btn small" data-do="settle" data-from="${p.from}" data-to="${p.to}" data-amount="${p.amount}">Begleichen</button></li>`)}</ul></section>`;
+  }
+  if (get.length) {
+    return html`<section class="account"><h3>Du musst nichts tun</h3><p>Du bekommst noch Geld:</p><ul class="pays">${get.map((p) => html`<li>${avatar(g, p.from)}<span class="what">von <b>${nameOf(g, p.from)}</b></span><b class="num">${money(p.amount, g.currency)}</b></li>`)}</ul></section>`;
+  }
+  return html`<section class="account"><h3>Du musst nichts tun</h3><p>Du bist quitt. Niemand bekommt Geld von dir, und du bekommst keins.</p></section>`;
+}
+
+function helpSheet(g) {
+  openSheet('Hilfe', html`${g && helpStatus(g)}
+    <section><h3 class="ask">Was möchtest du wissen?</h3>
+    <ul class="catlist">${TOPICS.map((t) => html`<li><button type="button" data-do="help-topic" data-key="${t.key}"><span class="cat">${icon(t.icon)}</span><span class="nm">${t.title}</span>${icon('arrow-right')}</button></li>`)}</ul></section>`);
+}
+
+const helpText = (text) => pieces(text).map((p) => (p.label ? html`<b>${p.label}</b>` : p.icon ? icon(p.icon) : p.text));
+
+function helpTopicSheet(g, key) {
+  const t = TOPICS.find((x) => x.key === key), groups = groupList();
+  const go = (label, gid, cls) => html`<button type="button" class="btn wide ${cls}" data-do="help-go" data-key="${key}" data-gid="${gid}">${label}</button>`;
+  let next = t.act && go(t.act[0], g?.id, 'primary');
+  if (t.group && !g) {
+    next = !groups.length ? html`<p class="hint">Dafür brauchst du zuerst eine Gruppe.</p><button type="button" class="btn wide primary" data-do="new-group">Gruppe anlegen</button>`
+      : groups.length === 1 ? go(t.act[0], groups[0].id, 'primary')
+        : html`<section class="opt"><h3>${t.act[0]}: In welcher Gruppe?</h3>${groups.map((x) => go(x.name, x.id, 'name'))}</section>`;
+  }
+  openSheet(t.title, html`<ol class="steps">${t.steps.map((s) => html`<li><span>${helpText(s)}</span></li>`)}</ol>
+    ${t.note && html`<p class="note">${helpText(t.note)}</p>`}${next}
+    <button type="button" class="btn quiet" data-do="help">Zurück zur Hilfe</button>`);
+}
+
+/** Führt direkt dorthin, wo es passiert. Von der Startseite aus zuerst in die Gruppe. */
+function helpGo(g, { key, gid }) {
+  const { act: [, run, tab], group } = TOPICS.find((t) => t.key === key);
+  const target = group ? state.groups[gid] : g;
+  if (group && !target) { helpSheet(g); return; } // inzwischen entfernt
+  if (group && (tab || !g)) {
+    history.pushState(null, '', `#/g/${target.id}${tab ? `/${tab}` : ''}`);
+    render();
+  }
+  if (tab) { sheet.close(); scrollTo(0, 0); } else actions[run](target, {});
+}
+
 /* ---------- Einstellungen ---------- */
 
 function settingsSheet() {
@@ -1257,6 +1314,7 @@ const actions = {
   categories: categoriesSheet,
   'edit-category': (g, d) => categorySheet(g, d.key),
   notify: notifySheet, account: accountSheet,
+  help: helpSheet, 'help-topic': (g, d) => helpTopicSheet(g, d.key), 'help-go': helpGo,
   copy: async (_, d) => {
     try { await navigator.clipboard.writeText(d.text); toast(`${d.label} kopiert`); } catch { toast('Kopieren hat nicht geklappt. Halte den Text gedrückt, um ihn auszuwählen.'); }
   },

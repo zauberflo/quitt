@@ -14,6 +14,7 @@ Gemeinsame Ausgaben fair teilen: für WG, Urlaub oder den Abend zu viert. Ohne K
 - Eingabezeitraum je Gruppe, etwa für die Dauer eines Urlaubs. Er verhindert Versehen, ändern kann ihn jeder in der Gruppe.
 - Auswertung nach Kategorie und Person, dazu „Wer ist dran?“ für die nächste Rechnung
 - Neue Einträge der anderen sind markiert, auf Wunsch mit Benachrichtigung
+- Hilfe in einfachen Schritten, mit einem Knopf direkt zur passenden Stelle
 - Hell und dunkel, Handy und Desktop, offline nutzbar und als App installierbar
 
 ## Veröffentlichen
@@ -89,6 +90,7 @@ npm test    # Tests der Rechenlogik (Node 22)
 | `js/push.js`, `worker/` | Benachrichtigungen |
 | `js/csv.js` | CSV-Import und -Export |
 | `js/lock.js` | Optionale PIN |
+| `js/help.js` | Texte der Hilfe |
 | `js/app.js` | Oberfläche |
 | `firestore.rules` | Zugriffsregeln der Datenbank |
 
