@@ -8,6 +8,7 @@ import * as lock from './lock.js';
 import { TOPICS, pieces } from './help.js';
 import { encode as encodeQr } from './vendor/uqr.js';
 import { state, sample, load, save, wipe, absorb, upsert, onExternalChange } from './store.js';
+import { setupScreen } from './screen.js';
 
 /* ---------- Kleine Helfer ---------- */
 
@@ -300,9 +301,10 @@ function renderGroup(g, tab) {
         ${avatars(g)}</div>
     </header>
     <nav class="tabs" aria-label="Ansicht">${Object.entries(TABS).map(([k, [label]]) => html`<a href="#/g/${g.id}/${k}" ${k === tab && new Safe('aria-current="page"')}>${label}</a>`)}</nav>
-    <div class="content">${TABS[tab][1](g)}</div>
-    ${isOpen(g) ? html`<button class="fab" data-do="expense">${icon('plus')}Ausgabe</button>` : html`<button class="fab" data-do="settle">${icon('handshake')}Rückzahlung</button>`}`;
+    <div class="content">${TABS[tab][1](g)}</div>`;
 }
+const fab = (g) => (isOpen(g) ? html`<button class="fab" data-do="expense">${icon('plus')}Ausgabe</button>` : html`<button class="fab" data-do="settle">${icon('handshake')}Rückzahlung</button>`);
+const toTop = () => { scrollTo(0, 0); $('#main').scrollTop = 0; };
 
 let lastView = '';
 function render() {
@@ -316,12 +318,13 @@ function render() {
   $('#side').innerHTML = renderSide(g);
   $('#main').innerHTML = g ? renderGroup(g, tab)
     : Object.keys(state.groups).length ? html`<section class="empty pick">${WHOLE}<h1>Wer war dran?</h1><p>Wähl links eine Gruppe aus.</p></section>` : welcome();
+  $('#action').innerHTML = g ? fab(g) : '';
   document.body.classList.toggle('in-group', !!g);
   document.body.classList.toggle('no-groups', !Object.keys(state.groups).length);
   document.title = g ? `${g.name} – Quitt` : 'Quitt – Ausgaben fair teilen';
   if (typing !== null && $('#search')) { $('#search').focus(); $('#search').setSelectionRange(typing, typing); }
   const view = g?.id ?? '';
-  if (view !== lastView) { scrollTo(0, 0); lastView = view; }
+  if (view !== lastView) { toTop(); lastView = view; }
 }
 
 document.addEventListener('input', (e) => {
@@ -1086,7 +1089,7 @@ function helpGo(g, { key, gid }) {
     history.pushState(null, '', `#/g/${target.id}${tab ? `/${tab}` : ''}`);
     render();
   }
-  if (tab) { sheet.close(); scrollTo(0, 0); } else actions[run](target, {});
+  if (tab) { sheet.close(); toTop(); } else actions[run](target, {});
 }
 
 /* ---------- Einstellungen ---------- */
@@ -1381,5 +1384,6 @@ function start() {
   syncAll();
   navigator.storage?.persist?.();
 }
+setupScreen();
 if (lock.hasPin()) showLock(); else start();
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
