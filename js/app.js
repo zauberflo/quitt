@@ -60,7 +60,8 @@ const WHOLE = new Safe('<svg class="whole" viewBox="0 0 120 120" aria-hidden="tr
 
 /** Die Frucht, aufgeschnitten nach Anteilen. */
 function pie(g, shares, total) {
-  const R = 46, list = Object.entries(shares).filter(([, v]) => v > 0);
+  const R = 46, place = (id) => g.members.findIndex((m) => m.id === id); // feste Reihenfolge, damit gleiche Runden gleich aussehen
+  const list = Object.entries(shares).filter(([, v]) => v > 0).sort(([a], [b]) => place(a) - place(b));
   const label = list.map(([id, v]) => `${who(g, id)} ${money(v, g.currency)}`).join(', ');
   let a = -Math.PI / 2;
   const slices = list.map(([id, v]) => {
@@ -213,9 +214,10 @@ function entryList(g) {
         <span class="what"><b>${who(g, e.paidBy)} → ${isMe(g, e.to) ? 'dich' : nameOf(g, e.to)}</b><small>${mark(e)}Rückzahlung</small></span>
         <span class="amt"><b>${money(e.amount, g.currency)}</b></span></button></li>`;
     }
-    const mine = L.sharesOf(e)[me] ?? 0;
+    const shares = L.sharesOf(e);
+    const mine = shares[me] ?? 0;
     const diff = e.paidBy === me ? e.amount - mine : -mine;
-    return html`<li><button class="entry" data-do="edit-entry" data-id="${e.id}">${date}<span class="cat">${icon(L.categoryInfo(g, e.category).icon)}</span>
+    return html`<li><button class="entry" data-do="edit-entry" data-id="${e.id}">${date}<span class="cat">${icon(L.categoryInfo(g, e.category).icon)}<span class="mini">${pie(g, shares, e.amount)}</span></span>
       <span class="what"><b>${e.title}</b><small>${mark(e)}${isMe(g, e.paidBy) ? 'Du hast' : `${nameOf(g, e.paidBy)} hat`} bezahlt</small></span>
       <span class="amt"><b>${money(e.amount, g.currency)}</b><small class="${diff > 0 ? 'plus' : diff < 0 ? 'minus' : ''}">${diff ? `${diff > 0 ? '+' : '−'}${money(Math.abs(diff), g.currency)}` : 'ohne dich'}</small></span></button></li>`;
   };
