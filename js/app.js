@@ -475,7 +475,9 @@ function expenseSheet(g, entry) {
     if (e.target.name === 'mode') switchMode(e.target.value);
     if (e.target.name === 'title' && !catTouched) {
       form.category.value = L.guessFor(g, e.target.value);
-      $('.cat-chip:has(:checked)', form)?.scrollIntoView({ block: 'nearest', inline: 'center' });
+      // Der Vorschlag rückt nach vorn, statt die Reihe unter dem Finger wegzurollen.
+      for (const chip of $$('.cat-chip', form)) chip.classList.toggle('guess', $('input', chip).checked && form.category.value !== 'other');
+      $('.chips.scroll', form).scrollLeft = 0;
     }
     $('.error', form).textContent = '';
     refresh();
