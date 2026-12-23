@@ -46,6 +46,22 @@ export function setupKeyboard() {
   view.addEventListener('scroll', update);
   document.addEventListener('focusin', update);
   document.addEventListener('focusout', () => setTimeout(update, 100)); // beim Wechsel ins nächste Feld nicht flackern
+  // Ein Tipp auf einen Knopf schließt sonst zuerst die Tastatur. Das Formular rutscht weg, und der Tipp geht verloren.
+  // Deshalb hier selbst auslösen, solange die Tastatur offen ist.
+  let start = null;
+  document.addEventListener('touchstart', (e) => {
+    const [t] = e.touches;
+    start = e.touches.length === 1 && root.classList.contains('keys') ? { x: t.clientX, y: t.clientY, at: e.timeStamp } : null;
+  }, { passive: true });
+  document.addEventListener('touchend', (e) => {
+    const [t] = e.changedTouches;
+    const target = start && e.target.closest('#sheet :is(button, label:has(input:is([type=radio], [type=checkbox])))');
+    const tapped = target && e.cancelable && Math.hypot(t.clientX - start.x, t.clientY - start.y) < 10 && e.timeStamp - start.at < 700;
+    start = null;
+    if (!tapped) return;
+    e.preventDefault();
+    target.click();
+  }, { passive: false });
   update();
 }
 
