@@ -73,7 +73,7 @@ In den Einstellungen auf der Startseite lässt sich eine PIN einrichten. Sie ist
 In den Einstellungen unter **Automatisch sichern**. Gesichert werden alle Gruppen, auch die nicht geteilten, je Gruppe als ein verschlüsselter Datensatz in Firestore (`vaults`). Mehrere Geräte an derselben Sicherung gleichen sich beim Öffnen ab.
 
 - **Persönlicher Link:** Der Schlüssel steckt nur im Link. Geht er samt Gerät verloren, ist die Sicherung nicht mehr lesbar, auch nicht für den Betreiber.
-- **Profil:** Der Schlüssel liegt in `profiles/<uid>`, damit „Passwort vergessen“ funktioniert. Wer das Firebase-Projekt verwaltet, kann diese Sicherungen technisch lesen. So steht es auch in `datenschutz.html`.
+- **Profil:** Gesichert wird erst, wenn die E-Mail-Adresse bestätigt ist. Bis dahin zeigt die Startseite einen Hinweis. Der Schlüssel liegt in `profiles/<uid>`, damit „Passwort vergessen“ funktioniert. Wer das Firebase-Projekt verwaltet, kann diese Sicherungen technisch lesen. So steht es auch in `datenschutz.html`.
 
 Wird eine Gruppe entfernt, verschwindet sie aus der Sicherung und auf den anderen Geräten, außer dort kam inzwischen etwas dazu. Das Profil lässt sich in der App samt Sicherung löschen.
 

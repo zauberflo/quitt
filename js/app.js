@@ -9,7 +9,7 @@ import * as csv from './csv.js';
 import * as lock from './lock.js';
 import { TOPICS, pieces } from './help.js';
 import { encode as encodeQr } from './vendor/uqr.js';
-import { state, sample, load, save, wipe, absorb, upsert, newVault, onExternalChange } from './store.js';
+import { state, sample, load, save, wipe, absorb, upsert, newVault, newWait, onExternalChange } from './store.js';
 import { setupKeyboard, setupScreen } from './screen.js';
 
 /* ---------- Kleine Helfer ---------- */
@@ -228,7 +228,7 @@ const welcome = () => html`<section class="empty">
   <div class="row"><button class="btn primary" data-do="new-group">${icon('plus')}Gruppe anlegen</button>
   <button class="btn" data-do="demo">Beispiel ansehen</button>
   <button class="btn quiet" data-do="open-link">${canScan ? 'QR-Code scannen oder Link einfügen' : 'Einladungslink einfügen'}</button>
-  ${backup.enabled && !state.vault && html`<button class="btn quiet" data-do="restore">Sicherung wiederherstellen</button>`}
+  ${backup.enabled && !state.vault && !state.wait && html`<button class="btn quiet" data-do="restore">Sicherung wiederherstellen</button>`}
   <button class="btn quiet" data-do="import-csv">Daten importieren</button>
   <button class="btn quiet" data-do="help">Wie funktioniert das?</button></div>
   <p class="legal"><a href="datenschutz.html">Datenschutz</a></p>
@@ -952,9 +952,13 @@ function vaultText() {
   const why = { offline: 'Quitt wartet auf Internet.', denied: 'Der Speicher lehnt die Sicherung gerade ab.', big: 'Eine Gruppe ist zu groß. Sichere sie als Datei.', error: 'Es hat zuletzt nicht geklappt. Quitt versucht es weiter.' }[backup.trouble()];
   return why ? `${last} ${why}` : last;
 }
+const waitTitle = () => (!state.wait.refresh ? 'Die Sicherung mit deinem Profil ist angehalten.' : state.vault ? 'Dein Profil sichert noch nicht.' : 'Deine Gruppen sind noch nicht gesichert.');
+const waitText = () => (state.wait.refresh ? `Bestätige zuerst deine E-Mail-Adresse ${state.wait.mail}. Tippe dazu auf den Link in der E-Mail, die du bekommen hast.`
+  : `Melde dich einmal neu an, damit Quitt prüfen kann, ob ${state.wait.mail} bestätigt ist.`);
 /** Hinweis auf der Startseite, solange etwas zu tun ist. */
 function vaultNotice() {
   const v = state.vault;
+  if (state.wait) return html`<section class="note alert"><p><b>${waitTitle()}</b> ${waitText()}</p><button class="btn small" data-do="vault">${state.wait.refresh ? 'Bestätigen' : 'Anmelden'}</button></section>`;
   if (!v) return '';
   if (!v.saved) return html`<section class="note alert"><p><b>Speichere deinen Sicherungslink.</b> Ohne ihn kommst du nicht an deine Sicherung, wenn dieses Handy weg ist.</p><button class="btn small" data-do="vault">Link speichern</button></section>`;
   if (backup.trouble() && Date.now() - v.at > 3 * 864e5 && backup.pending().length) return html`<section class="note alert"><p><b>Neues ist nicht gesichert.</b> ${vaultText()}</p><button class="btn small" data-do="vault">Ansehen</button></section>`;
@@ -975,15 +979,16 @@ async function working(btn, label, run) {
 }
 /** Startet die Sicherung auf diesem Gerät und führt beide Seiten zusammen. */
 async function startVault(secret, mail) {
-  if (state.vault?.secret === secret) Object.assign(state.vault, { mail, saved: true }); else state.vault = newVault(secret, mail);
+  state.wait = null;
+  if (state.vault?.secret === secret) Object.assign(state.vault, { mail, saved: true, confirmed: true }); else state.vault = newVault(secret, mail);
   commit();
   await backup.sync(true);
 }
 
 function vaultSheet() {
-  const v = state.vault;
-  if (!v) {
-    openSheet('Automatisch sichern', html`
+  if (state.wait) { waitSheet(); return; }
+  if (state.vault) { vaultShowSheet(); return; }
+  openSheet('Automatisch sichern', html`
       <p>Quitt sichert dann alle deine Gruppen von selbst. Handy verloren oder neu? Du holst sie einfach zurück.</p>
       <section class="opt"><h3>Mit Profil</h3><p class="hint">Du meldest dich mit E-Mail-Adresse und Passwort an, auf jedem Handy. Passwort vergessen ist kein Problem.</p>
         <button type="button" class="btn wide primary" data-do="vault-new">Profil anlegen</button>
@@ -991,8 +996,11 @@ function vaultSheet() {
       <section class="opt"><h3>Ohne Profil</h3><p class="hint">Du bekommst einen persönlichen Link und bewahrst ihn selbst auf. Geht er verloren, kommt niemand mehr an die Sicherung.</p>
         <button type="button" class="btn wide" data-do="vault-link">Persönlichen Link erstellen</button>${errorBox}</section>
       <p class="legal"><a href="datenschutz.html">Datenschutz</a></p>`);
-    return;
-  }
+}
+
+function vaultShowSheet() {
+  const v = state.vault;
+  if (!v) return;
   const status = html`<p id="vault-state" role="status">${vaultText()}</p>`;
   if (v.mail) {
     openSheet('Dein Profil', html`<p>Angemeldet als <b>${v.mail}</b></p>${status}
@@ -1026,6 +1034,62 @@ function vaultSheet() {
   $('#vault-delete').onclick = () => vaultDeleteSheet(v);
 }
 
+/** Wechselt in das bestätigte Profil. Eine Link-Sicherung geht darin auf. */
+async function enterProfile(secret, mail) {
+  const old = state.vault?.secret === secret ? null : state.vault;
+  if (old) await backup.sync(true); // zuerst holen, was nur in der alten Sicherung liegt
+  const merged = !backup.trouble();
+  await startVault(secret, mail);
+  if (backup.trouble()) { toast(`Angemeldet. ${vaultText()}`); return; }
+  if (old && merged) quietly(backup.destroy(old.secret));
+  restored();
+}
+
+let checking = null;
+/** Fragt nach, ob die Adresse inzwischen bestätigt ist, und fängt dann an zu sichern. */
+function checkWait() {
+  const w = state.wait;
+  if (!backup.enabled || !w?.refresh) return Promise.resolve(false);
+  return (checking ??= (async () => {
+    try {
+      const secret = await account.confirmed(w.refresh, (w.adopt && state.vault?.secret) || newSecret());
+      if (!secret || state.wait?.mail !== w.mail) return false;
+      if (sheet.open && $('#wait-state')) sheet.close();
+      await enterProfile(secret, w.mail);
+      return true;
+    } catch (e) {
+      if (account.isExpired(e) && state.wait?.refresh === w.refresh) { state.wait.refresh = ''; commit(); }
+      throw e;
+    }
+  })().finally(() => { checking = null; }));
+}
+
+/** Das Profil gibt es, aber die Adresse ist noch nicht bestätigt. */
+function waitSheet() {
+  const { mail, refresh } = state.wait;
+  openSheet('E-Mail-Adresse bestätigen', html`
+    <p id="wait-state"><b>${waitTitle()}</b> ${waitText()}</p>
+    ${refresh && html`<p class="hint">Danach fängt Quitt von selbst an. Keine E-Mail da? Schau im Spam-Ordner nach und prüfe, ob die Adresse stimmt.</p>`}
+    ${state.vault && html`<p class="hint">Bis dahin läuft die Sicherung über deinen persönlichen Link weiter.</p>`}${errorBox}
+    ${refresh ? html`<button type="button" class="btn wide primary" id="wait-check">Ich habe bestätigt</button>
+      <button type="button" class="btn wide" id="resend">E-Mail noch einmal schicken</button>` : html`<button type="button" class="btn wide primary" data-do="vault-login">Anmelden</button>`}
+    ${state.vault && html`<button type="button" class="btn wide quiet" data-do="vault-show">Sicherungslink anzeigen</button>`}
+    <button type="button" class="btn wide quiet" id="wait-off">Abmelden</button>
+    <button type="button" class="btn wide quiet danger" id="wait-delete">Adresse falsch? Profil löschen …</button>`);
+  if (refresh) {
+    const again = (e) => { if (account.isExpired(e) && $('#wait-state')) { if (state.wait) state.wait.refresh = ''; commit(); waitSheet(); } throw e; };
+    $('#wait-check').onclick = (e) => working(e.currentTarget, 'Wird geprüft …', async () => {
+      if (!await checkWait().catch(again) && $('#wait-state')) showError('Noch nicht bestätigt. Öffne die E-Mail und tippe dort auf den Link.');
+    });
+    $('#resend').onclick = (e) => working(e.currentTarget, 'Wird gesendet …', async () => {
+      await account.resendMail(refresh).catch(again);
+      toast(`E-Mail an ${mail} geschickt. Schau auch im Spam-Ordner nach.`);
+    });
+  }
+  $('#wait-off').onclick = () => { state.wait = null; commit(); sheet.close(); toast('Abgemeldet'); };
+  $('#wait-delete').onclick = () => vaultDeleteSheet({ mail });
+}
+
 function vaultOffSheet(v) {
   openSheet(v.mail ? 'Abmelden' : 'Sicherung ausschalten', html`
     <p>Deine Gruppen bleiben auf diesem Gerät, werden hier aber nicht mehr gesichert. ${v.mail ? 'Mit deiner E-Mail-Adresse und deinem Passwort kannst du dich jederzeit wieder anmelden.' : 'Was schon gesichert ist, erreichst du weiter über deinen Sicherungslink. Hast du ihn gespeichert?'}</p>
@@ -1044,9 +1108,10 @@ function vaultDeleteSheet(v) {
     if (v.mail && !form.password.value) { form.password.focus(); showError('Gib zur Sicherheit dein Passwort ein.'); return; }
     working($('#do-delete'), 'Wird gelöscht …', async () => {
       // Zuerst hier ausschalten, sonst legt ein laufender Durchgang gleich wieder etwas ab.
-      const kept = state.vault;
-      state.vault = null;
-      try { await (v.mail ? account.remove(v.mail, form.password.value) : backup.destroy(v.secret)); } catch (err) { state.vault = kept; throw err; }
+      const { vault, wait } = state;
+      if (vault?.mail === (v.mail ?? '')) state.vault = null; // eine Link-Sicherung neben einem wartenden Profil bleibt
+      if (v.mail) state.wait = null;
+      try { await (v.mail ? account.remove(v.mail, form.password.value) : backup.destroy(v.secret)); } catch (err) { Object.assign(state, { vault, wait }); throw err; }
       commit();
       if (sheet.open) sheet.close();
       toast(v.mail ? 'Profil und Sicherung gelöscht' : 'Sicherung gelöscht');
@@ -1077,32 +1142,30 @@ function readLogin(form, fresh) {
 function registerSheet() {
   const old = state.vault?.mail ? null : state.vault;
   const form = openSheet('Profil anlegen', html`
-    <p>Danach sichert Quitt alle deine Gruppen von selbst.${old && ' Deine bisherige Sicherung wandert in das Profil, der Sicherungslink gilt weiter.'}</p>
+    <p>Du bekommst eine E-Mail mit einem Link. Sobald du ihn angetippt hast, sichert Quitt alle deine Gruppen von selbst.${old && ' Deine bisherige Sicherung wandert in das Profil, der Sicherungslink gilt weiter.'}</p>
     ${mailField('')}
     <label class="field"><span>Passwort (mindestens 8 Zeichen)</span><input name="password" type="password" autocomplete="new-password"></label>
     <p class="hint">Damit du auch nach „Passwort vergessen“ an deine Gruppen kommst, liegt der Schlüssel dazu beim Profil. Der Betreiber von Quitt könnte die gesicherten Gruppen also technisch lesen. Beim persönlichen Link geht das nicht. Mehr dazu steht unter <a href="datenschutz.html" target="_blank">Datenschutz</a>.</p>${errorBox}
     <div class="actions"><button class="btn primary" id="go">Profil anlegen</button></div>
     <button type="button" class="btn quiet" data-do="vault-login">Ich habe schon ein Profil</button>`);
-  const fresh = old?.secret ?? newSecret();
   form.onsubmit = (e) => {
     e.preventDefault();
     const v = readLogin(form, true);
     if (!v) return;
     working($('#go'), 'Wird angelegt …', async () => {
-      const secret = await account.register(v.email, v.password, fresh);
-      if (sheet.open) sheet.close();
-      await startVault(secret, v.email);
-      toast('Profil angelegt. Wir haben dir eine E-Mail geschickt. Tippe dort auf den Link, damit wir wissen, dass die Adresse stimmt.');
+      state.wait = newWait(v.email, await account.register(v.email, v.password), !!old);
+      commit();
+      if (form.isConnected) waitSheet();
     });
   };
   form.email.focus();
 }
 
 function loginSheet() {
-  const old = state.vault;
+  const old = state.vault, mail = state.wait?.mail;
   const form = openSheet('Anmelden', html`
     <p>Deine gesicherten Gruppen kommen auf dieses Gerät. Was hier schon ist, bleibt und wird mitgesichert.${old && ' Dein bisheriger Sicherungslink gilt danach nicht mehr.'}</p>
-    ${mailField(old?.mail)}
+    ${mailField(mail)}
     <label class="field"><span>Passwort</span><input name="password" type="password" autocomplete="current-password"></label>${errorBox}
     <div class="actions"><button class="btn primary" id="go">Anmelden</button></div>
     <button type="button" class="btn quiet" id="reset">Passwort vergessen?</button>
@@ -1112,14 +1175,15 @@ function loginSheet() {
     const v = readLogin(form);
     if (!v) return;
     working($('#go'), 'Wird angemeldet …', async () => {
-      const secret = await account.login(v.email, v.password, newSecret());
+      const { secret, refresh } = await account.login(v.email, v.password, newSecret());
+      if (refresh) {
+        state.wait = newWait(v.email, refresh, state.wait?.mail === v.email && state.wait.adopt);
+        commit();
+        if (form.isConnected) waitSheet();
+        return;
+      }
       if (sheet.open) sheet.close();
-      if (old) await backup.sync(true); // zuerst holen, was nur in der alten Sicherung liegt
-      const merged = !backup.trouble();
-      await startVault(secret, v.email);
-      if (backup.trouble()) { toast(`Angemeldet. ${vaultText()}`); return; }
-      if (old && merged && old.secret !== secret) quietly(backup.destroy(old.secret));
-      restored();
+      await enterProfile(secret, v.email);
     });
   };
   $('#reset').onclick = (e) => {
@@ -1130,7 +1194,7 @@ function loginSheet() {
       toast('Gibt es zu dieser Adresse ein Profil, bekommst du gleich eine E-Mail. Schau auch im Spam-Ordner nach.');
     });
   };
-  (old?.mail ? form.password : form.email).focus();
+  (mail ? form.password : form.email).focus();
 }
 function restored() {
   const n = Object.keys(state.groups).filter((id) => id !== sample.id).length;
@@ -1387,9 +1451,9 @@ function settingsSheet() {
     <p class="hint">${lock.hasPin() ? 'Eine PIN ist eingerichtet.' : 'Auf Wunsch fragt Quitt beim Öffnen nach einer PIN.'}</p>
     <button type="button" class="btn wide" data-do="pin">${lock.hasPin() ? 'PIN ändern oder ausschalten' : 'PIN einrichten'}</button></section>
     ${backup.enabled && html`<section class="opt"><h3>Automatische Sicherung</h3>
-    <p class="hint">${state.vault ? vaultText() : 'Deine Gruppen liegen nur auf diesem Gerät. Mit der automatischen Sicherung sind sie auch auf einem neuen Handy gleich wieder da.'}</p>
-    <button type="button" class="btn wide ${!state.vault && 'primary'}" data-do="vault">${icon('shield')}${state.vault ? 'Sicherung verwalten' : 'Automatisch sichern'}</button>
-    ${!state.vault && html`<button type="button" class="btn wide quiet" data-do="restore">Sicherung wiederherstellen</button>`}</section>`}
+    <p class="hint">${state.wait ? waitText() : state.vault ? vaultText() : 'Deine Gruppen liegen nur auf diesem Gerät. Mit der automatischen Sicherung sind sie auch auf einem neuen Handy gleich wieder da.'}</p>
+    <button type="button" class="btn wide ${(state.wait || !state.vault) && 'primary'}" data-do="vault">${icon('shield')}${state.wait ? (state.wait.refresh ? 'E-Mail-Adresse bestätigen' : 'Neu anmelden') : state.vault ? 'Sicherung verwalten' : 'Automatisch sichern'}</button>
+    ${!state.vault && !state.wait && html`<button type="button" class="btn wide quiet" data-do="restore">Sicherung wiederherstellen</button>`}</section>`}
     <section class="opt"><h3>Sicherung als Datei</h3><p>Speichert den Stand von jetzt in einer Datei, die du selbst aufbewahrst.</p>
     ${Object.keys(state.cloud).length > 0 && html`<p class="hint">Die Datei enthält auch die Zugänge zu deinen geteilten Gruppen. Behalte sie für dich.</p>`}
     <div class="actions"><label class="btn">${icon('upload')}Einspielen<input type="file" accept="application/json,.json" class="sr"></label>
@@ -1603,7 +1667,7 @@ const actions = {
   close: () => sheet.close(),
   demo,
   home: () => { if (route().g) history.pushState(null, '', '#/'); render(); },
-  settings: settingsSheet, vault: vaultSheet, restore: restoreSheet, 'vault-new': registerSheet, 'vault-login': loginSheet, 'vault-link': linkVault, pin: pinSheet, 'import-csv': () => csvInput.click(), 'export-csv': exportCsv, 'open-link': () => openLinkSheet(),
+  settings: settingsSheet, vault: vaultSheet, 'vault-show': vaultShowSheet, restore: restoreSheet, 'vault-new': registerSheet, 'vault-login': loginSheet, 'vault-link': linkVault, pin: pinSheet, 'import-csv': () => csvInput.click(), 'export-csv': exportCsv, 'open-link': () => openLinkSheet(),
   'new-group': () => groupSheet(),
   'edit-group': (g) => groupSheet(g),
   categories: categoriesSheet,
@@ -1684,8 +1748,9 @@ function start() {
   onRoute();
   syncAll();
   backup.sync(true);
-  addEventListener('online', () => backup.sync(true));
-  document.addEventListener('visibilitychange', () => { if (document.hidden) backup.flush(); else if (!locked) backup.sync(true); });
+  quietly(checkWait());
+  addEventListener('online', () => { backup.sync(true); quietly(checkWait()); });
+  document.addEventListener('visibilitychange', () => { if (document.hidden) backup.flush(); else if (!locked) { backup.sync(true); quietly(checkWait()); } });
   navigator.storage?.persist?.();
 }
 setupScreen();
