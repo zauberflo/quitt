@@ -9,8 +9,12 @@ const KEY = 'quitt.v1';
 // `vault`: automatische Sicherung (js/backup.js) oder `null`. `secret` öffnet sie, `mail` steht
 // nur bei einem Profil, `saved` sagt, ob der persönliche Link notiert ist, `at` ist der letzte
 // Erfolg, `base` je Gruppe der zuletzt gesicherte Stand, `gone` hier entfernte Gruppen.
-export const state = { groups: {}, me: {}, cloud: {}, fresh: {}, vault: null };
-export const newVault = (secret, mail = '') => ({ secret, mail, saved: !!mail, at: 0, base: {}, gone: [] });
+export const state = { groups: {}, me: {}, cloud: {}, fresh: {}, vault: null, wait: null };
+export const newVault = (secret, mail = '') => ({ secret, mail, saved: !!mail, confirmed: !!mail, at: 0, base: {}, gone: [] });
+
+// `wait`: Profil, dessen E-Mail-Adresse noch nicht bestätigt ist. Bis dahin sichert es nichts.
+// `refresh` fragt den Stand ab (leer: neu anmelden), `adopt` übernimmt die Link-Sicherung.
+export const newWait = (mail, refresh = '', adopt = false) => ({ mail, refresh, adopt });
 
 /** Kennung der Beispielgruppe. Sie wird nie gespeichert. */
 export const sample = { id: null };
@@ -21,7 +25,7 @@ const isOldSample = (g) => g.name === 'Lissabon' && g.members.map((m) => m.name)
   && g.entries.every((e) => !e.deleted) && g.entries.map((e) => String(e.title)).sort().join('|') === OLD_SAMPLE;
 
 export function load() {
-  state.groups = {}; state.me = {}; state.cloud = {}; state.fresh = {}; state.vault = null;
+  state.groups = {}; state.me = {}; state.cloud = {}; state.fresh = {}; state.vault = null; state.wait = null;
   const raw = localStorage.getItem(KEY);
   if (!raw) return;
   let data;
@@ -36,10 +40,13 @@ export function load() {
   for (const [id, s] of Object.entries(data.cloud ?? {})) if (state.groups[id] && isSecret(s)) state.cloud[id] = s;
   for (const [id, list] of Object.entries(data.fresh ?? {})) if (state.groups[id] && Array.isArray(list)) state.fresh[id] = list;
   if (isSecret(data.vault?.secret)) state.vault = { ...newVault(data.vault.secret), ...data.vault };
+  if (typeof data.wait?.mail === 'string') state.wait = { ...newWait(''), ...data.wait };
+  // Die erste Fassung sicherte auch ohne Bestätigung: einmal neu anmelden, dann ist es geklärt.
+  if (state.vault?.mail && !state.vault.confirmed) { state.wait = newWait(state.vault.mail); state.vault = null; }
 }
 export function save() {
   const { [sample.id]: _, ...groups } = state.groups;
-  localStorage.setItem(KEY, JSON.stringify({ groups, me: state.me, cloud: state.cloud, fresh: state.fresh, vault: state.vault }));
+  localStorage.setItem(KEY, JSON.stringify({ groups, me: state.me, cloud: state.cloud, fresh: state.fresh, vault: state.vault, wait: state.wait }));
 }
 export function wipe() {
   localStorage.removeItem('quitt.outbox');

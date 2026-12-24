@@ -78,7 +78,7 @@ export const TOPICS = [
   { key: 'sichern', icon: 'shield', title: 'Meine Gruppen sollen nie verloren gehen',
     steps: [
       'Öffne die Einstellungen {settings} auf der Startseite und tippe auf „Automatisch sichern“.',
-      'Am einfachsten ist „Profil anlegen“: E-Mail-Adresse und ein Passwort eingeben, fertig.',
+      'Am einfachsten ist „Profil anlegen“: E-Mail-Adresse und ein Passwort eingeben. Du bekommst eine E-Mail. Tippe dort auf den Link, erst dann wird gesichert.',
       'Lieber ohne E-Mail? Tippe auf „Persönlichen Link erstellen“ und bewahre den Link gut auf.',
       'Neues Handy? Tippe dort auf „Sicherung wiederherstellen“. Alle Gruppen kommen zurück.',
     ],

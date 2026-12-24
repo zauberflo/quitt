@@ -54,5 +54,5 @@ test('Sicherung ist gepackt, verschlüsselt und von geteilten Gruppen getrennt',
 test('Neue Dateien sind offline dabei, und die Adressen sind erlaubt', () => {
   const file = (p) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
   for (const name of ['js/backup.js', 'js/account.js', 'datenschutz.html']) assert.ok(file('sw.js').includes(`'${name}'`), name);
-  assert.match(file('index.html'), /connect-src[^;]*https:\/\/firestore\.googleapis\.com[^;]*https:\/\/identitytoolkit\.googleapis\.com/);
+  assert.match(file('index.html'), /connect-src[^;]*https:\/\/firestore\.googleapis\.com[^;]*https:\/\/identitytoolkit\.googleapis\.com[^;]*https:\/\/securetoken\.googleapis\.com/);
 });
