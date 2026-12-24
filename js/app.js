@@ -952,12 +952,13 @@ function vaultText() {
   const why = { offline: 'Quitt wartet auf Internet.', denied: 'Der Speicher lehnt die Sicherung gerade ab.', big: 'Eine Gruppe ist zu groß. Sichere sie als Datei.', error: 'Es hat zuletzt nicht geklappt. Quitt versucht es weiter.' }[backup.trouble()];
   return why ? `${last} ${why}` : last;
 }
+const waitTitle = () => (!state.wait.refresh ? 'Die Sicherung mit deinem Profil ist angehalten.' : state.vault ? 'Dein Profil sichert noch nicht.' : 'Deine Gruppen sind noch nicht gesichert.');
 const waitText = () => (state.wait.refresh ? `Bestätige zuerst deine E-Mail-Adresse ${state.wait.mail}. Tippe dazu auf den Link in der E-Mail, die du bekommen hast.`
   : `Melde dich einmal neu an, damit Quitt prüfen kann, ob ${state.wait.mail} bestätigt ist.`);
 /** Hinweis auf der Startseite, solange etwas zu tun ist. */
 function vaultNotice() {
   const v = state.vault;
-  if (state.wait) return html`<section class="note alert"><p><b>${v ? 'Dein Profil sichert noch nicht.' : 'Deine Gruppen sind noch nicht gesichert.'}</b> ${waitText()}</p><button class="btn small" data-do="vault">Bestätigen</button></section>`;
+  if (state.wait) return html`<section class="note alert"><p><b>${waitTitle()}</b> ${waitText()}</p><button class="btn small" data-do="vault">${state.wait.refresh ? 'Bestätigen' : 'Anmelden'}</button></section>`;
   if (!v) return '';
   if (!v.saved) return html`<section class="note alert"><p><b>Speichere deinen Sicherungslink.</b> Ohne ihn kommst du nicht an deine Sicherung, wenn dieses Handy weg ist.</p><button class="btn small" data-do="vault">Link speichern</button></section>`;
   if (backup.trouble() && Date.now() - v.at > 3 * 864e5 && backup.pending().length) return html`<section class="note alert"><p><b>Neues ist nicht gesichert.</b> ${vaultText()}</p><button class="btn small" data-do="vault">Ansehen</button></section>`;
@@ -1067,7 +1068,7 @@ function checkWait() {
 function waitSheet() {
   const { mail, refresh } = state.wait;
   openSheet('E-Mail-Adresse bestätigen', html`
-    <p id="wait-state"><b>${state.vault ? 'Dein Profil sichert noch nicht.' : 'Deine Gruppen sind noch nicht gesichert.'}</b> ${waitText()}</p>
+    <p id="wait-state"><b>${waitTitle()}</b> ${waitText()}</p>
     ${refresh && html`<p class="hint">Danach fängt Quitt von selbst an. Keine E-Mail da? Schau im Spam-Ordner nach und prüfe, ob die Adresse stimmt.</p>`}
     ${state.vault && html`<p class="hint">Bis dahin läuft die Sicherung über deinen persönlichen Link weiter.</p>`}${errorBox}
     ${refresh ? html`<button type="button" class="btn wide primary" id="wait-check">Ich habe bestätigt</button>
@@ -1451,7 +1452,7 @@ function settingsSheet() {
     <button type="button" class="btn wide" data-do="pin">${lock.hasPin() ? 'PIN ändern oder ausschalten' : 'PIN einrichten'}</button></section>
     ${backup.enabled && html`<section class="opt"><h3>Automatische Sicherung</h3>
     <p class="hint">${state.wait ? waitText() : state.vault ? vaultText() : 'Deine Gruppen liegen nur auf diesem Gerät. Mit der automatischen Sicherung sind sie auch auf einem neuen Handy gleich wieder da.'}</p>
-    <button type="button" class="btn wide ${(state.wait || !state.vault) && 'primary'}" data-do="vault">${icon('shield')}${state.wait ? 'E-Mail-Adresse bestätigen' : state.vault ? 'Sicherung verwalten' : 'Automatisch sichern'}</button>
+    <button type="button" class="btn wide ${(state.wait || !state.vault) && 'primary'}" data-do="vault">${icon('shield')}${state.wait ? (state.wait.refresh ? 'E-Mail-Adresse bestätigen' : 'Neu anmelden') : state.vault ? 'Sicherung verwalten' : 'Automatisch sichern'}</button>
     ${!state.vault && !state.wait && html`<button type="button" class="btn wide quiet" data-do="restore">Sicherung wiederherstellen</button>`}</section>`}
     <section class="opt"><h3>Sicherung als Datei</h3><p>Speichert den Stand von jetzt in einer Datei, die du selbst aufbewahrst.</p>
     ${Object.keys(state.cloud).length > 0 && html`<p class="hint">Die Datei enthält auch die Zugänge zu deinen geteilten Gruppen. Behalte sie für dich.</p>`}
