@@ -38,7 +38,7 @@ Einmalig, kostenlos im Spark-Tarif und ohne Zahlungsdaten:
 4. In den Projekteinstellungen unter **Meine Apps** eine Web-App registrieren (ohne Hosting) und `apiKey`, `projectId` und `appId` in `js/firebase-config.js` eintragen.
 
 5. Für Benutzerprofile **Authentication** öffnen und unter **Anmeldemethode** „E-Mail-Adresse/Passwort“ einschalten (ohne „E-Mail-Link“). Unter **Vorlagen** die Sprache auf Deutsch stellen. Ohne diesen Schritt läuft alles andere, nur Profile nicht.
-6. In `datenschutz.html` unter „Wer verantwortlich ist“ Anschrift und E-Mail-Adresse eintragen.
+6. In `datenschutz.html` unter „Wer verantwortlich ist“ die eigene Anschrift und E-Mail-Adresse eintragen.
 
 Nach jeder Änderung an `firestore.rules` Schritt 3 wiederholen. Die Werte aus Schritt 4 sind keine Geheimnisse; GitHub meldet den `apiKey` eventuell trotzdem als Fund.
 
