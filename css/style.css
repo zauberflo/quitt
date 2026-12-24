@@ -158,6 +158,13 @@ table { width: 100%; border-collapse: collapse; margin-top: 12px; } th { text-al
 .note { background: var(--bg); border-radius: var(--r); padding: 14px 16px; }
 .account .pays li { min-height: 0; display: grid; } .btn.name { white-space: normal; overflow-wrap: anywhere; padding-block: 8px; }
 
+/* Sicherung und Datenschutz */
+.alert { display: grid; gap: 10px; justify-items: start; margin-bottom: 12px; background: var(--surface); }
+.legal { font-size: .9rem; color: var(--muted); } .legal a, .hint a, .doc main a:not(.btn) { text-decoration: underline; text-underline-offset: 2px; }
+.legal a { display: inline-flex; align-items: center; min-height: 44px; } .empty .legal { margin-top: 8px; }
+.doc { height: auto; } .doc main { max-width: 680px; margin: 0 auto; padding: calc(16px + var(--top)) 20px calc(40px + env(safe-area-inset-bottom)); display: grid; gap: 14px; grid-template-columns: minmax(0, 1fr); overflow-wrap: break-word; }
+.doc h1 { font-size: 2.2rem; hyphens: auto; } .doc h2 { font-size: 1.4rem; margin-top: 18px; } .doc h3 { margin: 6px 0 0; font: 700 1.1rem/1.2 var(--display); } .doc ul { list-style: disc; padding-left: 20px; display: grid; gap: 6px; }
+
 /* Dialog */
 dialog { border: 0; color: inherit; background: var(--surface); width: 100%; max-width: 100%; margin: auto 0 0; padding: 0 var(--right) 0 var(--left); max-height: calc(100dvh - max(6dvh, var(--top) + 10px)); border-radius: 26px 26px 0 0; overflow: auto; overscroll-behavior: contain; box-shadow: var(--shadow); }
 dialog[open] { animation: up .24s cubic-bezier(.2, .8, .3, 1); } @keyframes up { from { transform: translateY(40px); opacity: 0; } }
