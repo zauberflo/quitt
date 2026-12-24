@@ -21,5 +21,29 @@ service cloud.firestore {
       // Gelöschtes wird nur markiert, damit es alle Geräte erfahren.
       allow delete: if false;
     }
+
+    // Automatische Sicherung: ein verschlüsselter Datensatz je Gruppe. Zugang
+    // wie oben über die nicht erratbare Kennung. Löschen ist hier erlaubt,
+    // damit eine Sicherung samt Profil wirklich verschwindet.
+    match /vaults/{vault}/groups/{item} {
+      function known() { return vault.matches('^[0-9a-f]{64}$'); }
+      function valid() {
+        let n = request.resource.data;
+        return known() && item.matches('^(meta|g-[a-z0-9]{4,24})$')
+          && n.keys().hasOnly(['u', 'd']) && n.keys().hasAll(['u', 'd'])
+          && n.u is int && n.u >= 0 && n.u <= request.time.toMillis() + 86400000
+          && n.d is bytes && n.d.size() < 700000;
+      }
+      allow read, delete: if known();
+      allow create, update: if valid();
+    }
+
+    // Schlüssel zur Sicherung eines Benutzerprofils, nur für die Person selbst.
+    match /profiles/{uid} {
+      function own() { return request.auth != null && request.auth.uid == uid; }
+      allow get, delete: if own();
+      allow create: if own() && request.resource.data.keys().hasOnly(['s'])
+        && request.resource.data.s is string && request.resource.data.s.matches('^[A-Za-z0-9_-]{22}$');
+    }
   }
 }

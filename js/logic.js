@@ -346,6 +346,20 @@ export async function decodeGroup(code) {
   return sanitizeGroup(JSON.parse(new TextDecoder().decode(bytes)));
 }
 
+/** Beliebige Daten gepackt als Bytes; das erste Byte nennt das Format wie beim Link. */
+export async function pack(value) {
+  const bytes = new TextEncoder().encode(JSON.stringify(value));
+  const zip = typeof CompressionStream !== 'undefined';
+  const body = zip ? await pipe(bytes, new CompressionStream('deflate-raw')) : bytes;
+  const out = new Uint8Array(body.length + 1);
+  out[0] = (zip ? 'z' : 'j').charCodeAt(0); out.set(body, 1);
+  return out;
+}
+export async function unpack(bytes) {
+  const body = bytes.slice(1);
+  return JSON.parse(new TextDecoder().decode(bytes[0] === 'z'.charCodeAt(0) ? await pipe(body, new DecompressionStream('deflate-raw')) : body));
+}
+
 /* ---------- Kategorie erraten ---------- */
 
 const HINTS = {

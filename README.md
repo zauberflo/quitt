@@ -1,6 +1,6 @@
 # Quitt
 
-Gemeinsame Ausgaben fair teilen: für WG, Urlaub oder den Abend zu viert. Ohne Konto, ohne Werbung.
+Gemeinsame Ausgaben fair teilen: für WG, Urlaub oder den Abend zu viert. Geht ohne Konto und ohne Werbung.
 
 ## Was es kann
 
@@ -14,6 +14,7 @@ Gemeinsame Ausgaben fair teilen: für WG, Urlaub oder den Abend zu viert. Ohne K
 - Eingabezeitraum je Gruppe, etwa für die Dauer eines Urlaubs. Er verhindert Versehen, ändern kann ihn jeder in der Gruppe.
 - Auswertung nach Kategorie und Person, dazu „Wer ist dran?“ für die nächste Rechnung
 - Neue Einträge der anderen sind markiert, auf Wunsch mit Benachrichtigung
+- Automatische Sicherung aller Gruppen, wahlweise mit Profil (E-Mail und Passwort) oder mit einem persönlichen Link
 - Hilfe in einfachen Schritten, mit einem Knopf direkt zur passenden Stelle
 - Hell und dunkel, Handy, Klapphandy und Desktop, offline nutzbar und als App installierbar
 
@@ -36,7 +37,10 @@ Einmalig, kostenlos im Spark-Tarif und ohne Zahlungsdaten:
 3. Im Reiter **Regeln** den Inhalt von `firestore.rules` einfügen und veröffentlichen.
 4. In den Projekteinstellungen unter **Meine Apps** eine Web-App registrieren (ohne Hosting) und `apiKey`, `projectId` und `appId` in `js/firebase-config.js` eintragen.
 
-Eine Anmeldung (Firebase Authentication) ist nicht nötig. Die Werte aus Schritt 4 sind keine Geheimnisse; GitHub meldet den `apiKey` eventuell trotzdem als Fund.
+5. Für Benutzerprofile **Authentication** öffnen und unter **Anmeldemethode** „E-Mail-Adresse/Passwort“ einschalten (ohne „E-Mail-Link“). Unter **Vorlagen** die Sprache auf Deutsch stellen. Ohne diesen Schritt läuft alles andere, nur Profile nicht.
+6. In `datenschutz.html` unter „Wer verantwortlich ist“ die eigene Anschrift und E-Mail-Adresse eintragen.
+
+Nach jeder Änderung an `firestore.rules` Schritt 3 wiederholen. Die Werte aus Schritt 4 sind keine Geheimnisse; GitHub meldet den `apiKey` eventuell trotzdem als Fund.
 
 ## Benachrichtigungen einrichten (optional)
 
@@ -64,6 +68,15 @@ Am iPhone speichern Safari und die App auf dem Home-Bildschirm getrennt. Dasselb
 
 In den Einstellungen auf der Startseite lässt sich eine PIN einrichten. Sie ist ein Sichtschutz und verschlüsselt die Daten auf dem Gerät nicht. Dort lässt sich auch alles als Datei sichern und wieder einspielen.
 
+## Automatische Sicherung
+
+In den Einstellungen unter **Automatisch sichern**. Gesichert werden alle Gruppen, auch die nicht geteilten, je Gruppe als ein verschlüsselter Datensatz in Firestore (`vaults`). Mehrere Geräte an derselben Sicherung gleichen sich beim Öffnen ab.
+
+- **Persönlicher Link:** Der Schlüssel steckt nur im Link. Geht er samt Gerät verloren, ist die Sicherung nicht mehr lesbar, auch nicht für den Betreiber.
+- **Profil:** Der Schlüssel liegt in `profiles/<uid>`, damit „Passwort vergessen“ funktioniert. Wer das Firebase-Projekt verwaltet, kann diese Sicherungen technisch lesen. So steht es auch in `datenschutz.html`.
+
+Wird eine Gruppe entfernt, verschwindet sie aus der Sicherung und auf den anderen Geräten, außer dort kam inzwischen etwas dazu. Das Profil lässt sich in der App samt Sicherung löschen.
+
 ## Import und Export
 
 **Import:** Über **Daten importieren** lässt sich jede CSV-Tabelle mit einer Ausgabe je Zeile einlesen, etwa aus Excel, anderen Apps oder von der Bank. Quitt schlägt die Spalten vor, danach lassen sich einzelne Zeilen abwählen. Bei Kontoauszügen werden nur Ausgaben übernommen.
@@ -87,6 +100,9 @@ npm test    # Tests der Rechenlogik (Node 22)
 | `js/store.js` | Speichern im Browser |
 | `js/room.js` | Verschlüsselung für den Abgleich |
 | `js/sync.js` | Live-Abgleich über Firestore |
+| `js/backup.js` | Automatische Sicherung |
+| `js/account.js` | Freiwilliges Benutzerprofil |
+| `datenschutz.html` | Datenschutzerklärung |
 | `js/push.js`, `worker/` | Benachrichtigungen |
 | `js/csv.js` | CSV-Import und -Export |
 | `js/lock.js` | Optionale PIN |

@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+  <title>Datenschutz – Quitt</title>
+  <meta name="theme-color" content="#F3F6F0" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#111C16" media="(prefers-color-scheme: dark)">
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body class="doc">
+  <main>
+    <p><a class="btn" href="./">Zurück zu Quitt</a></p>
+    <h1>Datenschutz</h1>
+    <p>Quitt hat keine Werbung, keine Statistik und keine Cookies. Diese Seite erklärt, welche Daten wo liegen und wer sie sehen kann.</p>
+
+    <h2>Kurz gesagt</h2>
+    <ul>
+      <li>Ohne Teilen, Sicherung und Benachrichtigungen bleiben deine Einträge auf deinem Gerät.</li>
+      <li>Geteilte Gruppen und Sicherungen werden auf dem Gerät verschlüsselt, bevor sie ins Internet gehen.</li>
+      <li>Bei der Sicherung mit persönlichem Link hast nur du den Schlüssel.</li>
+      <li>Bei der Sicherung mit Profil liegt der Schlüssel beim Profil. Der Betreiber könnte die so gesicherten Gruppen technisch lesen.</li>
+      <li>Profil und Sicherung kannst du jederzeit selbst in der App löschen.</li>
+    </ul>
+
+    <h2>Wer verantwortlich ist</h2>
+    <p>Florian Gabriel<br>Winterweg 5<br>6922 Wolfurt<br>Österreich<br>E-Mail: <a href="mailto:florian.gabriel@mac.com">florian.gabriel@mac.com</a></p>
+
+    <h2>Aufruf der App</h2>
+    <p>Quitt liegt bei GitHub Pages (GitHub, Inc., USA). Beim Öffnen erfährt GitHub deine IP-Adresse und speichert sie nach eigenen Angaben aus Sicherheitsgründen. Der Betreiber von Quitt bekommt diese Protokolle nicht. Rechtsgrundlage ist das berechtigte Interesse, die App sicher bereitzustellen (Art. 6 Abs. 1 lit. f DSGVO).</p>
+
+    <h2>Daten auf deinem Gerät</h2>
+    <p>Gruppen, Namen, Ausgaben, Kontodaten, die Schlüssel zu geteilten Gruppen und zur Sicherung sowie eine eingerichtete PIN (nur als Prüfwert) liegen im Speicher deines Browsers. Dazu kommt eine Kopie der App, damit sie ohne Internet läuft. Ohne diese Speicherung funktioniert Quitt nicht. Sie bleibt, bis du Gruppen entfernst oder die Websitedaten im Browser löschst. Das Bild der Kamera beim Scannen eines QR-Codes verlässt dein Gerät nicht.</p>
+
+    <h2>Geteilte Gruppen</h2>
+    <p>Erstellst du einen Einladungslink oder öffnest du einen, wird die Gruppe bei Cloud Firestore gespeichert, einem Dienst von Google, am Standort Frankfurt. Das sind der Name der Gruppe, die Namen der Personen, Ausgaben, Rückzahlungen und Kontodaten, falls jemand welche hinterlegt hat.</p>
+    <p>Die Inhalte sind verschlüsselt. Der Schlüssel steckt im Einladungslink und wird nicht übertragen. Google und der Betreiber sehen nur IP-Adressen, Zeitpunkte sowie Anzahl und Größe der Einträge. Lesen und ändern kann die Gruppe, wer den Link hat. Sichert jemand aus der Gruppe seine Daten mit einem Profil, gilt für diese Kopie der Abschnitt „Sicherung mit Profil“.</p>
+    <p>Gelöschte Einträge bleiben verschlüsselt gespeichert und als gelöscht markiert, damit alle Geräte davon erfahren. Gelöschte Kontodaten werden dabei geleert. Geteilte Gruppen werden nicht automatisch gelöscht. Soll eine Gruppe ganz verschwinden, schreib dem Betreiber. Er kann sie nur mithilfe des Einladungslinks finden.</p>
+    <p>Rechtsgrundlage ist die Bereitstellung der Funktion, die du nutzt (Art. 6 Abs. 1 lit. b DSGVO), und für die Daten der anderen Personen in der Gruppe das berechtigte Interesse an einer gemeinsamen Abrechnung (Art. 6 Abs. 1 lit. f DSGVO).</p>
+
+    <h2>Automatische Sicherung</h2>
+    <p>Sie ist freiwillig und ausgeschaltet, bis du sie einrichtest. Gesichert werden alle deine Gruppen, auch die nicht geteilten, dazu welche Person du darin bist und die Schlüssel zu deinen geteilten Gruppen. Alles wird auf dem Gerät verschlüsselt und bei Cloud Firestore in Frankfurt gespeichert. Rechtsgrundlage ist die Bereitstellung dieser Funktion (Art. 6 Abs. 1 lit. b DSGVO), für die Daten anderer Personen in deinen Gruppen das berechtigte Interesse an einer Sicherung (Art. 6 Abs. 1 lit. f DSGVO).</p>
+    <h3>Sicherung mit persönlichem Link</h3>
+    <p>Der Schlüssel steckt nur in deinem Link. Der Betreiber und Google können die Inhalte nicht lesen. Verlierst du den Link und das Gerät, kann niemand die Sicherung öffnen. Sie bleibt gespeichert, bis du sie in Quitt löschst.</p>
+    <h3>Sicherung mit Profil</h3>
+    <p>Für das Profil speichert Firebase Authentication, ein Dienst von Google, deine E-Mail-Adresse, dein Passwort (nicht im Klartext), die Zeitpunkte von Anlage und letzter Anmeldung sowie IP-Adresse und Browserkennung zum Schutz vor Missbrauch. Dieser Dienst läuft nach Angaben von Google nur in den USA. Deine E-Mail-Adresse dient der Anmeldung, der Bestätigung der Adresse und zum Zurücksetzen des Passworts. Du bekommst keine Werbung.</p>
+    <p>Damit du auch nach „Passwort vergessen“ an deine Gruppen kommst, liegt der Schlüssel zur Sicherung unverschlüsselt bei deinem Profil. <strong>Der Betreiber kann die mit Profil gesicherten Gruppen deshalb technisch lesen</strong>, ebenso könnte Google es. Das betrifft auch Namen, Ausgaben und Kontodaten der anderen Personen in deinen Gruppen. Der Betreiber sieht diese Inhalte nicht ein, außer du bittest ihn um Hilfe oder er ist gesetzlich dazu verpflichtet. Willst du das ausschließen, nimm den persönlichen Link.</p>
+    <h3>Löschen</h3>
+    <p>Unter Einstellungen, „Sicherung verwalten“ löschst du die Sicherung und das Profil sofort und vollständig aus der laufenden Datenbank. Entfernst du eine Gruppe in Quitt, verschwindet ihr Inhalt auch aus der Sicherung. Google entfernt Daten gelöschter Profile nach eigenen Angaben innerhalb von 180 Tagen auch aus seinen Sicherungskopien und protokollierte IP-Adressen nach einigen Wochen.</p>
+
+    <h2>Benachrichtigungen</h2>
+    <p>Sie sind freiwillig. Schaltest du sie ein, erzeugt dein Browser eine Empfangsadresse beim Dienst seines Herstellers (zum Beispiel Apple, Google, Mozilla oder Microsoft). Sie wird verschlüsselt in der Gruppe gespeichert. Trägt jemand etwas ein, leitet ein Dienst des Betreibers bei Cloudflare, Inc. (USA) die Nachricht weiter. Er sieht die Empfangsadresse und die IP-Adresse des sendenden Geräts und speichert nichts. Der Text ist verschlüsselt, nur dein Gerät kann ihn lesen. Rechtsgrundlage ist deine Einwilligung (Art. 6 Abs. 1 lit. a DSGVO). Du widerrufst sie, indem du die Benachrichtigungen in der Gruppe ausschaltest.</p>
+
+    <h2>Übermittlung in die USA</h2>
+    <p>Google verarbeitet Daten für Firestore und Firebase Authentication im Auftrag des Betreibers. Bei Google, GitHub und Cloudflare können Daten in die USA gelangen. Google ist nach eigenen Angaben nach dem Datenschutzrahmen EU-USA zertifiziert. Mehr dazu bei <a href="https://firebase.google.com/support/privacy?hl=de" rel="noopener noreferrer">Firebase</a>, <a href="https://docs.github.com/de/site-policy/privacy-policies/github-general-privacy-statement" rel="noopener noreferrer">GitHub</a> und <a href="https://www.cloudflare.com/de-de/privacypolicy/" rel="noopener noreferrer">Cloudflare</a>.</p>
+
+    <h2>Deine Rechte</h2>
+    <p>Du hast das Recht auf Auskunft, Berichtigung, Löschung, Einschränkung der Verarbeitung und Datenübertragbarkeit. Einer Verarbeitung aus berechtigtem Interesse kannst du widersprechen. Einwilligungen kannst du jederzeit für die Zukunft widerrufen. Schreib dafür an die Adresse oben. Eine Kopie deiner Daten bekommst du auch selbst: in den Einstellungen unter „Sicherung als Datei“. Du kannst dich außerdem bei einer Datenschutzbehörde beschweren, in Österreich bei der <a href="https://www.dsb.gv.at/" rel="noopener noreferrer">Datenschutzbehörde</a> in Wien, sonst in dem Land, in dem du wohnst.</p>
+    <p>Du musst keine Daten angeben. Ohne E-Mail-Adresse gibt es aber kein Profil. Entscheidungen über dich trifft Quitt nicht automatisch.</p>
+
+    <p class="hint">Stand: 24. Dezember 2026</p>
+  </main>
+</body>
+</html>

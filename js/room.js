@@ -14,25 +14,27 @@ export async function roomTag(secret) {
   return Array.from(new Uint8Array(d).slice(0, 8), (b) => b.toString(16).padStart(2, '0')).join('');
 }
 
-export async function openRoom(secret) {
-  const digest = (label) => crypto.subtle.digest('SHA-256', enc.encode(`quitt:${label}:${secret}`));
+/** `kind` trennt die Datensicherung (`vault-`) von den geteilten Gruppen. */
+export async function openRoom(secret, kind = '') {
+  const digest = (label) => crypto.subtle.digest('SHA-256', enc.encode(`quitt:${kind}${label}:${secret}`));
   const room = Array.from(new Uint8Array(await digest('room')), (b) => b.toString(16).padStart(2, '0')).join('');
   const key = await crypto.subtle.importKey('raw', await digest('key'), 'AES-GCM', false, ['encrypt', 'decrypt']);
-  return {
+  const box = {
     room,
     // Der Name des Datensatzes ist mit gesichert: Inhalte lassen sich nicht vertauschen.
-    async seal(name, value) {
+    async sealBytes(name, bytes) {
       const iv = crypto.getRandomValues(new Uint8Array(12));
-      const body = await crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData: enc.encode(name) }, key, enc.encode(stable(value)));
+      const body = await crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData: enc.encode(name) }, key, bytes);
       const out = new Uint8Array(12 + body.byteLength);
       out.set(iv); out.set(new Uint8Array(body), 12);
       return out;
     },
-    async unseal(name, bytes) {
-      const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: bytes.slice(0, 12), additionalData: enc.encode(name) }, key, bytes.slice(12));
-      return JSON.parse(dec.decode(plain));
-    },
+    unsealBytes: async (name, bytes) => new Uint8Array(
+      await crypto.subtle.decrypt({ name: 'AES-GCM', iv: bytes.slice(0, 12), additionalData: enc.encode(name) }, key, bytes.slice(12))),
+    seal: (name, value) => box.sealBytes(name, enc.encode(stable(value))),
+    unseal: async (name, bytes) => JSON.parse(dec.decode(await box.unsealBytes(name, bytes))),
   };
+  return box;
 }
 
 export function toItems(g) {

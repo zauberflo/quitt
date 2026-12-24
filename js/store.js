@@ -6,7 +6,11 @@ import { isSecret } from './room.js';
 
 const KEY = 'quitt.v1';
 // `fresh`: je Gruppe die Kennungen der Buchungen, die seit dem letzten Besuch dazukamen.
-export const state = { groups: {}, me: {}, cloud: {}, fresh: {} };
+// `vault`: automatische Sicherung (js/backup.js) oder `null`. `secret` öffnet sie, `mail` steht
+// nur bei einem Profil, `saved` sagt, ob der persönliche Link notiert ist, `at` ist der letzte
+// Erfolg, `base` je Gruppe der zuletzt gesicherte Stand, `gone` hier entfernte Gruppen.
+export const state = { groups: {}, me: {}, cloud: {}, fresh: {}, vault: null };
+export const newVault = (secret, mail = '') => ({ secret, mail, saved: !!mail, at: 0, base: {}, gone: [] });
 
 /** Kennung der Beispielgruppe. Sie wird nie gespeichert. */
 export const sample = { id: null };
@@ -17,7 +21,7 @@ const isOldSample = (g) => g.name === 'Lissabon' && g.members.map((m) => m.name)
   && g.entries.every((e) => !e.deleted) && g.entries.map((e) => String(e.title)).sort().join('|') === OLD_SAMPLE;
 
 export function load() {
-  state.groups = {}; state.me = {}; state.cloud = {}; state.fresh = {};
+  state.groups = {}; state.me = {}; state.cloud = {}; state.fresh = {}; state.vault = null;
   const raw = localStorage.getItem(KEY);
   if (!raw) return;
   let data;
@@ -31,10 +35,11 @@ export function load() {
   Object.assign(state.me, data.me);
   for (const [id, s] of Object.entries(data.cloud ?? {})) if (state.groups[id] && isSecret(s)) state.cloud[id] = s;
   for (const [id, list] of Object.entries(data.fresh ?? {})) if (state.groups[id] && Array.isArray(list)) state.fresh[id] = list;
+  if (isSecret(data.vault?.secret)) state.vault = { ...newVault(data.vault.secret), ...data.vault };
 }
 export function save() {
   const { [sample.id]: _, ...groups } = state.groups;
-  localStorage.setItem(KEY, JSON.stringify({ groups, me: state.me, cloud: state.cloud, fresh: state.fresh }));
+  localStorage.setItem(KEY, JSON.stringify({ groups, me: state.me, cloud: state.cloud, fresh: state.fresh, vault: state.vault }));
 }
 export function wipe() {
   localStorage.removeItem('quitt.outbox');
