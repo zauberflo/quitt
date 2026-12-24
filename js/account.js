@@ -3,18 +3,20 @@
 // Zum Sichern genügt der Schlüssel, für alles andere wird das Passwort neu gefragt.
 import { firebaseConfig } from './firebase-config.js';
 import { create, destroy, docPath, rest, CloudError } from './backup.js';
+import { lang, t } from './i18n.js';
 import { isSecret } from './room.js';
 
 const { apiKey, authEmulator } = firebaseConfig ?? {};
 const BASE = authEmulator ? `http://localhost:${authEmulator}/` : 'https://';
 
 const call = (method, body) => post(`identitytoolkit.googleapis.com/v1/accounts:${method}`, body);
+// `X-Firebase-Locale` bestimmt die Sprache der E-Mails und der Seite hinter dem Link darin.
 async function post(path, body) {
   let res;
   try {
     res = await fetch(`${BASE}${path}?key=${apiKey}`, {
       method: 'POST', signal: AbortSignal.timeout(20000),
-      headers: { 'Content-Type': 'application/json', 'X-Firebase-Locale': 'de' }, body: JSON.stringify(body),
+      headers: { 'Content-Type': 'application/json', 'X-Firebase-Locale': lang }, body: JSON.stringify(body),
     });
     if (res.ok) return await res.json();
   } catch (e) { throw new CloudError('offline', String(e)); }
@@ -23,21 +25,23 @@ async function post(path, body) {
   throw new CloudError((error?.message ?? '').split(' ')[0] || 'error', error?.message);
 }
 
-const MESSAGES = {
-  offline: 'Keine Verbindung. Prüfe dein Internet und versuch es noch einmal.',
-  denied: 'Firebase lehnt den Zugriff ab. Sind die Regeln aus firestore.rules eingetragen?',
-  EMAIL_EXISTS: 'Zu dieser E-Mail-Adresse gibt es schon ein Profil. Melde dich damit an.',
-  INVALID_EMAIL: 'Diese E-Mail-Adresse stimmt nicht.',
-  WEAK_PASSWORD: 'Das Passwort ist zu einfach. Nimm ein längeres.',
-  PASSWORD_DOES_NOT_MEET_REQUIREMENTS: 'Das Passwort ist zu einfach. Nimm ein längeres.',
-  USER_DISABLED: 'Dieses Profil ist gesperrt.',
-  TOO_MANY_ATTEMPTS_TRY_LATER: 'Zu viele Versuche. Warte ein paar Minuten.',
-  OPERATION_NOT_ALLOWED: 'Profile sind in Quitt noch nicht freigeschaltet.',
-  CONFIGURATION_NOT_FOUND: 'Profile sind in Quitt noch nicht freigeschaltet.',
-};
-for (const k of ['TOKEN_EXPIRED', 'INVALID_REFRESH_TOKEN', 'USER_NOT_FOUND', 'INVALID_ID_TOKEN']) MESSAGES[k] = 'Bitte melde dich noch einmal an.';
-for (const k of ['INVALID_LOGIN_CREDENTIALS', 'EMAIL_NOT_FOUND', 'INVALID_PASSWORD']) MESSAGES[k] = 'E-Mail-Adresse oder Passwort stimmt nicht.';
-export const explain = (e) => MESSAGES[e.code] ?? 'Das hat nicht geklappt. Versuch es später noch einmal.';
+const AGAIN = ['TOKEN_EXPIRED', 'INVALID_REFRESH_TOKEN', 'USER_NOT_FOUND', 'INVALID_ID_TOKEN'];
+const WRONG = ['INVALID_LOGIN_CREDENTIALS', 'EMAIL_NOT_FOUND', 'INVALID_PASSWORD'];
+export function explain({ code }) {
+  if (AGAIN.includes(code)) return t`Bitte melde dich noch einmal an.`;
+  if (WRONG.includes(code)) return t`E-Mail-Adresse oder Passwort stimmt nicht.`;
+  const weak = t`Das Passwort ist zu einfach. Nimm ein längeres.`, off = t`Profile sind in Quitt noch nicht freigeschaltet.`;
+  return {
+    offline: t`Keine Verbindung. Prüfe dein Internet und versuch es noch einmal.`,
+    denied: t`Firebase lehnt den Zugriff ab. Sind die Regeln aus firestore.rules eingetragen?`,
+    EMAIL_EXISTS: t`Zu dieser E-Mail-Adresse gibt es schon ein Profil. Melde dich damit an.`,
+    INVALID_EMAIL: t`Diese E-Mail-Adresse stimmt nicht.`,
+    WEAK_PASSWORD: weak, PASSWORD_DOES_NOT_MEET_REQUIREMENTS: weak,
+    USER_DISABLED: t`Dieses Profil ist gesperrt.`,
+    TOO_MANY_ATTEMPTS_TRY_LATER: t`Zu viele Versuche. Warte ein paar Minuten.`,
+    OPERATION_NOT_ALLOWED: off, CONFIGURATION_NOT_FOUND: off,
+  }[code] ?? t`Das hat nicht geklappt. Versuch es später noch einmal.`;
+}
 
 const signIn = (email, password) => call('signInWithPassword', { email, password, returnSecureToken: true });
 const profileOf = ({ localId }) => docPath(`profiles/${localId}`);
@@ -87,7 +91,7 @@ export async function confirmed(refresh, fresh) {
 }
 export const resendMail = async (refresh) => sendMail((await renew(refresh)).idToken);
 /** Die Anmeldung gilt nicht mehr, etwa nach einem neuen Passwort: neu anmelden. */
-export const isExpired = (e) => ['TOKEN_EXPIRED', 'INVALID_REFRESH_TOKEN', 'USER_NOT_FOUND', 'USER_DISABLED', 'INVALID_ID_TOKEN'].includes(e.code);
+export const isExpired = (e) => [...AGAIN, 'USER_DISABLED'].includes(e.code);
 
 /** Ob es die Adresse gibt, verrät Firebase nicht, und Quitt auch nicht. */
 export async function resetPassword(email) {

@@ -9,12 +9,13 @@
 import {
   CATEGORIES, CURRENCIES, allCategories, allocate, balances, categoryInfo, guessCategory, liveEntries, membersOf, parseAmount, sharesOf, sum, uid,
 } from './logic.js';
+import { LANGS, lang, t, tr } from './i18n.js';
 
 const HEAD = {
   date: ['datum', 'date'], title: ['beschreibung', 'description'], category: ['kategorie', 'category'],
-  cost: ['kosten', 'cost'], currency: ['währung', 'currency'], payer: ['bezahlt von'],
+  cost: ['kosten', 'cost'], currency: ['währung', 'currency'], payer: ['bezahlt von', 'paid by'],
 };
-const PAYMENT = /^(rück)?zahlung$|^payment$/i;
+const PAYMENT = /^(rück)?zahlung$|^(re)?payment$/i;
 const CATS = [
   ['groceries', /lebensmittel|groceries|haushaltswaren|household supplies/], ['food', /auswärts|dining|alkohol|liquor|essen|food/],
   ['stay', /hotel|unterkunft/], ['transport', /bus|zug|train|parken|parking|treibstoff|benzin|gas\/fuel|taxi|auto\b|\bcar\b|fahrrad|bicycle|transport/],
@@ -23,7 +24,7 @@ const CATS = [
   ['gift', /geschenk|gift/], ['health', /medizin|medical|arzt|gesundheit/], ['fun', /unterhaltung|entertainment|spiele|games|film|movie|musik|music|sport/],
 ];
 function categoryOf(label, title) {
-  const own = Object.keys(CATEGORIES).find((k) => CATEGORIES[k] === label);
+  const own = Object.keys(CATEGORIES).find((k) => Object.keys(LANGS).some((l) => tr(CATEGORIES[k], l) === label));
   if (own) return own;
   return CATS.find(([, re]) => re.test(label.toLowerCase()))?.[0] ?? guessCategory(title) ?? 'other';
 }
@@ -60,7 +61,7 @@ export function parseRows(text) {
 
 const signed = (v) => {
   const m = /^([-−+]?)(.*)$/.exec(v ?? '');
-  const c = parseAmount(m[2]);
+  const c = parseAmount(m[2], 'de'); // unabhängig von der Sprache der App
   return c === null ? null : m[1] === '-' || m[1] === '−' ? -c || 0 : c;
 };
 function toDate(v) {
@@ -131,7 +132,7 @@ export function parseCsv(text) {
       else {
         set.entries.push({
           ...base, type: 'expense', parts: p.parts, category: categoryOf(cell('category'), title), label: cell('category'),
-          title: (title || 'Ausgabe') + (parts.length > 1 ? ` (${i + 1}/${parts.length})` : ''),
+          title: (title || t`Ausgabe`) + (parts.length > 1 ? ` (${i + 1}/${parts.length})` : ''),
         });
       }
     });
@@ -190,7 +191,7 @@ export function inspect(text) {
   const header = at >= 0 ? rows[at] : [];
   const body = rows.slice(at + 1);
   const columns = Array.from({ length: width }, (_, i) => ({
-    name: (header[i] || `Spalte ${i + 1}`).slice(0, 40), sample: (body.find((r) => r[i])?.[i] ?? '').slice(0, 24),
+    name: (header[i] || t`Spalte ${i + 1}`).slice(0, 40), sample: (body.find((r) => r[i])?.[i] ?? '').slice(0, 24),
   }));
   const taken = new Set(), map = {};
   const take = (key, ok) => {
@@ -247,7 +248,7 @@ export function parseList({ body, map, people, payer, currency, today }) {
     const by = index(map.payer >= 0 ? cell(r, 'payer') : payer);
     const names = namesIn(cell(r, 'forWhom'));
     const who = names.length ? names.map(index) : people.map((_, n) => String(n));
-    if (!amount || !date || !CURRENCIES.includes(cur) || by === null || who.includes(null)) { skipped.push(title || `Zeile ${i + 1}`); return; }
+    if (!amount || !date || !CURRENCIES.includes(cur) || by === null || who.includes(null)) { skipped.push(title || t`Zeile ${i + 1}`); return; }
     const category = cell(r, 'category');
     const base = { amount, date, paidBy: by };
     let entry;
@@ -256,10 +257,10 @@ export function parseList({ body, map, people, payer, currency, today }) {
       let parts = allocate(amount, Object.fromEntries(who.map((id) => [id, 1])), `${date}${title}${amount}`);
       if (cell(r, 'split')) {
         const own = cell(r, 'split').split(/[;|/]/).map((v) => looseAmount(v));
-        if (own.length !== who.length || own.some((v) => v === null || v < 0) || own.reduce((a, b) => a + b, 0) !== amount) { skipped.push(title || `Zeile ${i + 1}`); return; }
+        if (own.length !== who.length || own.some((v) => v === null || v < 0) || own.reduce((a, b) => a + b, 0) !== amount) { skipped.push(title || t`Zeile ${i + 1}`); return; }
         parts = Object.fromEntries(who.map((id, n) => [id, own[n]]).filter(([, v]) => v));
       }
-      entry = { ...base, type: 'expense', parts, title: title || 'Ausgabe', category: categoryOf(category, title), label: category };
+      entry = { ...base, type: 'expense', parts, title: title || t`Ausgabe`, category: categoryOf(category, title), label: category };
     }
     (sets[cur] ??= []).push(entry);
   });
@@ -318,26 +319,27 @@ function asEqual(base, parts) {
   return { mode: 'exact', parts };
 }
 
-/** Semikolon, Dezimalkomma und BOM: So öffnen es deutsches Excel und Numbers richtig. */
+/** Auf Deutsch Semikolon und Dezimalkomma, auf Englisch Komma und Punkt, immer mit BOM: So öffnen es Excel und Numbers richtig. */
 export function toCsv(g) {
   const members = membersOf(g);
-  const num = (c) => (c / 100).toFixed(2).replace('.', ',');
+  const [sep, point] = lang === 'en' ? [',', '.'] : [';', ','];
+  const num = (c) => (c / 100).toFixed(2).replace('.', point);
   const text = (s) => {
     const safe = /^[=+\-@]/.test(s) ? `'${s}` : s; // sonst liest Excel es als Formel
-    return /[";\r\n]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
+    return /[";,\r\n]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
   };
   const nameOf = (id) => members.find((m) => m.id === id).name;
-  const line = (cells) => cells.join(';');
+  const line = (cells) => cells.join(sep);
   const rows = liveEntries(g).sort((a, b) => (a.date === b.date ? a.updatedAt - b.updatedAt : a.date < b.date ? -1 : 1)).map((e) => {
     const net = Object.fromEntries(members.map((m) => [m.id, 0]));
     net[e.paidBy] += e.amount;
     for (const [id, v] of Object.entries(e.type === 'payment' ? { [e.to]: e.amount } : sharesOf(e))) net[id] -= v;
-    return line([e.date, text(e.type === 'payment' ? 'Rückzahlung' : e.title), e.type === 'payment' ? 'Rückzahlung' : text(categoryInfo(g, e.category).name),
+    return line([e.date, text(e.type === 'payment' ? t`Rückzahlung` : e.title), e.type === 'payment' ? t`Rückzahlung` : text(categoryInfo(g, e.category).name),
       num(e.amount), g.currency, text(nameOf(e.paidBy)), ...members.map((m) => num(net[m.id]))]);
   });
   const net = balances(g);
   return `\uFEFF${[
-    line(['Datum', 'Beschreibung', 'Kategorie', 'Kosten', 'Währung', 'Bezahlt von', ...members.map((m) => text(m.name))]),
-    ...rows, line(['', 'Gesamtbilanz', '', '', g.currency, '', ...members.map((m) => num(net[m.id]))]),
+    line([t`Datum`, t`Beschreibung`, t`Kategorie`, t`Kosten`, t`Währung`, t`Bezahlt von`, ...members.map((m) => text(m.name))]),
+    ...rows, line(['', t`Gesamtbilanz`, '', '', g.currency, '', ...members.map((m) => num(net[m.id]))]),
   ].join('\r\n')}\r\n`;
 }

@@ -1,6 +1,8 @@
 // Reine Rechenlogik – ohne DOM, damit sie sich mit `npm test` prüfen lässt.
 // Alle Beträge sind ganze Cent.
 
+import { LANGS, lang, locale, t, tr } from './i18n.js';
+
 export const CURRENCIES = ['EUR', 'CHF', 'USD', 'GBP', 'DKK', 'SEK', 'NOK', 'PLN', 'CZK', 'TRY', 'HUF', 'RON', 'EGP', 'THB', 'AUD', 'CAD'];
 export const MODES = ['equal', 'exact', 'percent', 'shares'];
 export const CATEGORIES = {
@@ -23,16 +25,19 @@ const MAX_CENTS = 1e11;
 export const uid = () =>
   Array.from(crypto.getRandomValues(new Uint8Array(10)), (b) => 'abcdefghijkmnpqrstuvwxyz23456789'[b & 31]).join('');
 
-/** Versteht "12,50", "12.50", "1.234,56" und "1 234". Liefert Cent oder null. */
-export function parseAmount(input) {
+/** Versteht "12,50", "12.50", "1.234,56" und "1 234". Liefert Cent oder null.
+ *  Drei Ziffern hinter einem einzelnen Zeichen sind Tausender: "1.234" auf Deutsch, "1,234" auf Englisch. */
+export function parseAmount(input, l = lang) {
   let s = String(input ?? '').replace(/[\s€$£']/g, '');
   if (!s) return null;
   const comma = s.lastIndexOf(','), dot = s.lastIndexOf('.');
   if (comma >= 0 && dot >= 0) {
     s = comma > dot ? s.replace(/\./g, '').replace(',', '.') : s.replace(/,/g, '');
+  } else if (l === 'en' && /^\d{1,3}(,\d{3})+$/.test(s)) {
+    s = s.replace(/,/g, '');
   } else if (comma >= 0) {
     s = s.replace(',', '.');
-  } else if (/^\d{1,3}(\.\d{3})+$/.test(s)) {
+  } else if (l !== 'en' && /^\d{1,3}(\.\d{3})+$/.test(s)) {
     s = s.replace(/\./g, '');
   }
   if (!/^(\d+(\.\d{0,2})?|\.\d{1,2})$/.test(s)) return null;
@@ -83,16 +88,19 @@ export const newCategoryKey = () => `z${uid()}`;
 export const categoryRecord = (key, { name, icon, hidden }) => ({ id: `cat${key}`, type: 'category', name, icon, ...(hidden ? { hidden: true } : {}) });
 const isKey = (k) => Object.hasOwn(CATEGORIES, k) || (typeof k === 'string' && /^z[a-z0-9]{4,20}$/.test(k));
 
+// Beim Ausblenden oder bei neuem Symbol wird der Name mitgespeichert. Ist es der vorgegebene, egal in welcher Sprache, übersetzen.
+const builtinName = (key, name) => (!name || Object.keys(LANGS).some((l) => tr(CATEGORIES[key], l) === name) ? tr(CATEGORIES[key]) : name);
+
 /** Alle Kategorien der Gruppe, auch ausgeblendete; Sonstiges steht am Ende. */
 export function allCategories(g) {
   const mine = new Map((g.extras ?? []).filter((x) => x.type === 'category').map((x) => [x.id.slice(3), x]));
   const builtin = Object.keys(CATEGORIES).map((key) => {
     const x = mine.get(key);
-    return { key, name: x?.name ?? CATEGORIES[key], icon: x?.icon ?? CATEGORY_ICON[key], hidden: key !== 'other' && !!x?.hidden, own: false, changed: !!x };
+    return { key, name: builtinName(key, x?.name), icon: x?.icon ?? CATEGORY_ICON[key], hidden: key !== 'other' && !!x?.hidden, own: false, changed: !!x };
   });
   const own = [...mine].filter(([key, x]) => !Object.hasOwn(CATEGORIES, key) && !x.deleted)
     .map(([key, x]) => ({ key, name: x.name, icon: x.icon, hidden: false, own: true }))
-    .sort((a, b) => a.name.localeCompare(b.name, 'de'));
+    .sort((a, b) => a.name.localeCompare(b.name, lang));
   return [...builtin.slice(0, -1), ...own, builtin.at(-1)];
 }
 /** Gelöschte oder noch nicht übertragene Kategorien erscheinen als Sonstiges. */
@@ -146,9 +154,9 @@ export function matches(g, e, query) {
   const [y, m, d] = e.date.split('-');
   const amount = (e.amount / 100).toFixed(2);
   const text = fold([
-    e.type === 'payment' ? `Rückzahlung ${name(e.to)}` : `${e.title} ${categoryInfo(g, e.category).name}`, name(e.paidBy),
-    amount, amount.replace('.', ','), amount.replace('.', ',').replace(/\B(?=(\d{3})+,)/g, '.'),
-    e.date, `${d}.${m}.${y}`, `${+d}.${+m}.${y}`, new Date(`${e.date}T12:00`).toLocaleDateString('de-DE', { month: 'long' }),
+    e.type === 'payment' ? `${t`Rückzahlung`} ${name(e.to)}` : `${e.title} ${categoryInfo(g, e.category).name}`, name(e.paidBy),
+    amount, amount.replace('.', ','), amount.replace('.', ',').replace(/\B(?=(\d{3})+,)/g, '.'), amount.replace(/\B(?=(\d{3})+\.)/g, ','),
+    e.date, `${d}.${m}.${y}`, `${+d}.${+m}.${y}`, `${d}/${m}/${y}`, `${+d}/${+m}/${y}`, new Date(`${e.date}T12:00`).toLocaleDateString(locale(), { month: 'long' }),
   ].join(' '));
   return words.every((w) => text.includes(w));
 }
@@ -294,7 +302,8 @@ export function sanitizeGroup(raw) {
       });
     } else if (x?.type === 'push' && isPush(x)) {
       const { id, member, endpoint, p256dh, auth, room } = x;
-      extras.push({ id, type: 'push', member, endpoint, p256dh, auth, room, updatedAt: time(x.updatedAt), ...flag(x) });
+      // Sprache des Geräts; ohne Angabe Deutsch.
+      extras.push({ id, type: 'push', member, endpoint, p256dh, auth, room, ...(x.lang === 'en' ? { lang: 'en' } : {}), updatedAt: time(x.updatedAt), ...flag(x) });
     }
   }
   for (const e of raw.entries) {
@@ -363,16 +372,16 @@ export async function unpack(bytes) {
 /* ---------- Kategorie erraten ---------- */
 
 const HINTS = {
-  groceries: /rewe|edeka|aldi|lidl|penny|netto|migros|coop|billa|spar\b|supermarkt|einkauf|wocheneinkauf|\bdm\b|rossmann/,
-  food: /pizza|essen|restaurant|caf[eé]|kaffee|bar\b|bier|wein|lunch|dinner|abendessen|frühstück|mittag|sushi|döner|burger|\beis\b|brunch/,
-  transport: /taxi|uber|tank|benzin|\bbahn|zug\b|bus\b|ticket|parken|maut|mietwagen|fähre/,
-  stay: /hotel|airbnb|hostel|unterkunft|ferienwohnung|camping/,
-  travel: /flug|flüge|reise|urlaub/,
-  home: /miete|möbel|ikea|putz|wohnung/,
-  bills: /strom|gas\b|internet|wlan|telefon|handy|netflix|spotify|versicherung|rechnung|nebenkosten/,
-  fun: /kino|konzert|museum|eintritt|party|spiel|theater|sport/,
-  gift: /geschenk|blumen|geburtstag/,
-  health: /apotheke|arzt|medikament/,
+  groceries: /rewe|edeka|aldi|lidl|penny|netto|migros|coop|billa|spar\b|supermarkt|einkauf|wocheneinkauf|\bdm\b|rossmann|\bgrocer|supermarket|\btesco|sainsbury|walmart|\bweekly shop/,
+  food: /pizza|essen|restaurant|caf[eé]|kaffee|bar\b|bier|wein|lunch|dinner|abendessen|frühstück|mittag|sushi|döner|burger|\beis\b|brunch|coffee|\bbeer|\bwine|\bdrinks?\b|\bfood\b|\bmeal|breakfast|\bsnack/,
+  transport: /taxi|uber|tank|benzin|\bbahn|zug\b|bus\b|ticket|parken|maut|mietwagen|fähre|\btrain\b|\bfuel\b|\bpetrol\b|parking|\brental car|\bcar rental|\bcar hire|\bferry\b|\btolls?\b|\btram\b|\bmetro\b/,
+  stay: /hotel|airbnb|hostel|unterkunft|ferienwohnung|camping|accommodation|\bapartment|holiday (flat|home)/,
+  travel: /flug|flüge|reise|urlaub|\bflights?\b|\btrip\b|\btravel/,
+  home: /miete|möbel|ikea|putz|wohnung|\brent\b|furniture|\bcleaning/,
+  bills: /strom|gas\b|internet|wlan|telefon|handy|netflix|spotify|versicherung|rechnung|nebenkosten|electric|\bphone\b|insurance|\bbills?\b|utilities/,
+  fun: /kino|konzert|museum|eintritt|party|spiel|theater|sport|cinema|\bmovie|concert|\bgames?\b|theatre/,
+  gift: /geschenk|blumen|geburtstag|\bgifts?\b|\bpresents?\b|\bflowers|birthday/,
+  health: /apotheke|arzt|medikament|pharmacy|\bdoctor|medicine/,
 };
 export const guessCategory = (title) =>
   Object.keys(HINTS).find((k) => HINTS[k].test(title.toLowerCase())) ?? null;

@@ -1,5 +1,7 @@
 // Optionale PIN. Sie ist ein Sichtschutz für dieses Gerät und verschlüsselt
 // nichts: Eine kurze PIN wäre dafür zu schnell durchprobiert.
+import { t } from './i18n.js';
+
 const KEY = 'quitt.pin';
 const TRIES = 5, WAIT = 30000;
 
@@ -24,9 +26,9 @@ export async function checkPin(pin) {
   const p = read();
   if (!p) return null;
   const left = Math.min(p.until - Date.now(), WAIT);
-  if (left > 0) return `Zu viele Versuche. Warte noch ${Math.ceil(left / 1000)} Sekunden.`;
+  if (left > 0) return t`Zu viele Versuche. Warte noch ${Math.ceil(left / 1000)} Sekunden.`;
   if (await hash(pin, p.salt) === p.hash) { write({ ...p, fails: 0, until: 0 }); return null; }
   const fails = p.fails + 1;
   write({ ...p, fails: fails % TRIES, until: fails >= TRIES ? Date.now() + WAIT : 0 });
-  return fails >= TRIES ? `Zu viele Versuche. Warte ${WAIT / 1000} Sekunden.` : 'Diese PIN stimmt nicht.';
+  return fails >= TRIES ? t`Zu viele Versuche. Warte ${WAIT / 1000} Sekunden.` : t`Diese PIN stimmt nicht.`;
 }

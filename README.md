@@ -16,6 +16,7 @@ Gemeinsame Ausgaben fair teilen: für WG, Urlaub oder den Abend zu viert. Geht o
 - Neue Einträge der anderen sind markiert, auf Wunsch mit Benachrichtigung
 - Automatische Sicherung aller Gruppen, wahlweise mit Profil (E-Mail und Passwort) oder mit einem persönlichen Link
 - Hilfe in einfachen Schritten, mit einem Knopf direkt zur passenden Stelle
+- Auf Deutsch und Englisch, auch die E-Mails und Benachrichtigungen
 - Hell und dunkel, Handy, Klapphandy und Desktop, offline nutzbar und als App installierbar
 
 ## Veröffentlichen
@@ -37,8 +38,8 @@ Einmalig, kostenlos im Spark-Tarif und ohne Zahlungsdaten:
 3. Im Reiter **Regeln** den Inhalt von `firestore.rules` einfügen und veröffentlichen.
 4. In den Projekteinstellungen unter **Meine Apps** eine Web-App registrieren (ohne Hosting) und `apiKey`, `projectId` und `appId` in `js/firebase-config.js` eintragen.
 
-5. Für Benutzerprofile **Authentication** öffnen und unter **Anmeldemethode** „E-Mail-Adresse/Passwort“ einschalten (ohne „E-Mail-Link“). Unter **Vorlagen** die Sprache auf Deutsch stellen. Ohne diesen Schritt läuft alles andere, nur Profile nicht.
-6. In `datenschutz.html` unter „Wer verantwortlich ist“ die eigene Anschrift und E-Mail-Adresse eintragen.
+5. Für Benutzerprofile **Authentication** öffnen und unter **Anmeldemethode** „E-Mail-Adresse/Passwort“ einschalten (ohne „E-Mail-Link“). Unter **Vorlagen** Betreff und Text nicht anpassen: Quitt fordert jede E-Mail in der Sprache der App an, und nur die Standardtexte gibt es übersetzt. Die dort eingestellte Sprache gilt nur, wenn keine mitgeschickt wird. Ohne diesen Schritt läuft alles andere, nur Profile nicht.
+6. In `datenschutz.html` und `privacy.html` unter „Wer verantwortlich ist“ die eigene Anschrift und E-Mail-Adresse eintragen.
 
 Nach jeder Änderung an `firestore.rules` Schritt 3 wiederholen. Die Werte aus Schritt 4 sind keine Geheimnisse; GitHub meldet den `apiKey` eventuell trotzdem als Fund.
 
@@ -85,6 +86,12 @@ Wird eine Gruppe entfernt, verschwindet sie aus der Sicherung und auf den andere
 
 **Export:** In den Einstellungen einer Gruppe über **Als Tabelle exportieren**. Die Datei öffnet sich in Excel und Numbers und lässt sich wieder importieren.
 
+## Sprachen
+
+Quitt richtet sich nach der Sprache des Geräts: Deutsch, sonst Englisch. Umstellen lässt es sich in den Einstellungen und auf der leeren Startseite. Die Wahl gilt für das Gerät, in einer Gruppe kann also jeder seine eigene Sprache nutzen. Benachrichtigungen kommen in der Sprache des Empfängers. Selbst Eingegebenes wird nicht übersetzt.
+
+Im Code steht der deutsche Text, etwa ``t`Neue Gruppe` ``. Er ist der Schlüssel zur englischen Fassung in `js/en.js`. Die Hilfe steht in `js/help.en.js`, die Datenschutzerklärung in `privacy.html`. `npm test` meldet fehlende und überflüssige Übersetzungen.
+
 ## Entwickeln
 
 Reines HTML, CSS und JavaScript, kein Build-Schritt.
@@ -102,11 +109,12 @@ npm test    # Tests der Rechenlogik (Node 22)
 | `js/sync.js` | Live-Abgleich über Firestore |
 | `js/backup.js` | Automatische Sicherung |
 | `js/account.js` | Freiwilliges Benutzerprofil |
-| `datenschutz.html` | Datenschutzerklärung |
+| `datenschutz.html`, `privacy.html` | Datenschutzerklärung |
 | `js/push.js`, `worker/` | Benachrichtigungen |
 | `js/csv.js` | CSV-Import und -Export |
 | `js/lock.js` | Optionale PIN |
-| `js/help.js` | Texte der Hilfe |
+| `js/help.js`, `js/help.en.js` | Texte der Hilfe |
+| `js/i18n.js`, `js/en.js` | Sprachen, englische Texte |
 | `js/screen.js` | App-Gerüst fürs Handy, Seitenleiste am iPhone Duo |
 | `js/app.js` | Oberfläche |
 | `firestore.rules` | Zugriffsregeln der Datenbank |

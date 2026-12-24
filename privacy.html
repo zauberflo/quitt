@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+  <title>Privacy – Quitt</title>
+  <meta name="theme-color" content="#F3F6F0" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#111C16" media="(prefers-color-scheme: dark)">
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body class="doc">
+  <main>
+    <p><a class="btn" href="./">Back to Quitt</a> <a class="btn" href="datenschutz.html" lang="de" hreflang="de">Deutsch</a></p>
+    <h1>Privacy</h1>
+    <p>Quitt has no ads, no analytics and no cookies. This page explains which data is stored where and who can see it.</p>
+
+    <h2>In short</h2>
+    <ul>
+      <li>Without sharing, backup and notifications, your entries stay on your device.</li>
+      <li>Shared groups and backups are encrypted on your device before they go to the internet.</li>
+      <li>If you back up with a personal link, only you have the key.</li>
+      <li>If you back up with a profile, the key is kept with the profile. The operator could technically read groups backed up this way.</li>
+      <li>You can delete your profile and backup yourself in the app at any time.</li>
+    </ul>
+
+    <h2>Who is responsible</h2>
+    <p>Florian Gabriel<br>Winterweg 5<br>6922 Wolfurt<br>Austria<br>Email: <!--email_off--><a href="mailto:florian.gabriel@mac.com">florian.gabriel@mac.com</a><!--/email_off--></p>
+
+    <h2>Opening the app</h2>
+    <p>Quitt is hosted on GitHub Pages (GitHub, Inc., USA). It is delivered through Cloudflare (Cloudflare, Inc., USA). When you open it, both receive technical data about the request, mainly your IP address, the time and your browser identification. GitHub states that it stores the IP address for security reasons. The operator of Quitt receives no logs from GitHub and only sees aggregated figures about requests at Cloudflare. The legal basis is the legitimate interest in providing the app securely (Art. 6(1)(f) GDPR).</p>
+
+    <h2>Data on your device</h2>
+    <p>Groups, names, expenses, payment details, the keys to shared groups and to the backup, the language you chose and a PIN if you set one up (only as a check value) are kept in your browser’s storage. There is also a copy of the app so that it works without internet. Quitt doesn’t work without this storage. The data stays until you remove groups or delete the website data in your browser. The camera image used when scanning a QR code never leaves your device.</p>
+
+    <h2>Shared groups</h2>
+    <p>If you create or open an invite link, the group is stored with Cloud Firestore, a Google service, in Frankfurt. This includes the name of the group, the names of the people, expenses, repayments and payment details if anyone has added them.</p>
+    <p>The contents are encrypted. The key is part of the invite link and is not transmitted. Google and the operator only see IP addresses, times and the number and size of the entries. Anyone with the link can read and change the group. If someone in the group backs up their data with a profile, the section “Backup with a profile” applies to that copy.</p>
+    <p>Deleted entries stay stored in encrypted form and marked as deleted so that all devices find out about it. Deleted payment details are emptied in the process. Shared groups are not deleted automatically. If you want a group to disappear completely, write to the operator, who can only find it with the help of the invite link.</p>
+    <p>The legal basis is providing the feature you use (Art. 6(1)(b) GDPR) and, for the data of the other people in the group, the legitimate interest in settling shared expenses (Art. 6(1)(f) GDPR).</p>
+
+    <h2>Automatic backup</h2>
+    <p>It is optional and turned off until you set it up. All your groups are backed up, including those that aren’t shared, along with which person you are in them and the keys to your shared groups. Everything is encrypted on your device and stored with Cloud Firestore in Frankfurt. The legal basis is providing this feature (Art. 6(1)(b) GDPR) and, for the data of other people in your groups, the legitimate interest in a backup (Art. 6(1)(f) GDPR).</p>
+    <h3>Backup with a personal link</h3>
+    <p>The key is only in your link. The operator and Google cannot read the contents. If you lose the link and the device, nobody can open the backup. It stays stored until you delete it in Quitt.</p>
+    <h3>Backup with a profile</h3>
+    <p>The backup only starts once you have confirmed your email address with the link in the email. Until then your device remembers your address and a sign-in key in order to check whether the confirmation has arrived. An unconfirmed profile remains until you delete it in Quitt.</p>
+    <p>For the profile, Firebase Authentication, a Google service, stores your email address, your password (not in plain text), the times of creation and last sign-in, and your IP address and browser identification to protect against abuse. According to Google, this service runs only in the USA. Your email address is used for signing in, confirming the address and resetting the password. Quitt also passes on the language you have set, so that the emails arrive in your language. You won’t receive any advertising.</p>
+    <p>So that you can still get to your groups after “Forgot password”, the key to the backup is stored unencrypted with your profile. <strong>The operator can therefore technically read groups backed up with a profile</strong>, and so could Google. This also covers names, expenses and payment details of the other people in your groups. The operator does not look at these contents unless you ask for help or the law requires it. If you want to rule this out, use the personal link.</p>
+    <h3>Deleting</h3>
+    <p>Under Settings, “Manage backup”, you delete the backup and the profile immediately and completely from the live database. If you remove a group in Quitt, its contents also disappear from the backup. Google states that it also removes data of deleted profiles from its backup copies within 180 days, and logged IP addresses after a few weeks.</p>
+
+    <h2>Notifications</h2>
+    <p>They are optional. If you turn them on, your browser creates a delivery address with its manufacturer’s service (for example Apple, Google, Mozilla or Microsoft). It is stored encrypted in the group together with the language you use Quitt in. When someone adds an entry, a service run by the operator at Cloudflare, Inc. (USA) forwards the message. It sees the delivery address and the IP address of the sending device and stores nothing. The text is encrypted, and only your device can read it. The legal basis is your consent (Art. 6(1)(a) GDPR). You withdraw it by turning off notifications in the group.</p>
+
+    <h2>Transfers to the USA</h2>
+    <p>Google processes data for Firestore and Firebase Authentication on behalf of the operator. With Google, GitHub and Cloudflare, data may reach the USA. Google states that it is certified under the EU-US Data Privacy Framework. Find out more from <a href="https://firebase.google.com/support/privacy" rel="noopener noreferrer">Firebase</a>, <a href="https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement" rel="noopener noreferrer">GitHub</a> and <a href="https://www.cloudflare.com/privacypolicy/" rel="noopener noreferrer">Cloudflare</a>.</p>
+
+    <h2>Your rights</h2>
+    <p>You have the right to access, rectification, erasure, restriction of processing and data portability. You can object to processing based on legitimate interest. You can withdraw consent at any time for the future. To do so, write to the address above. You can also get a copy of your data yourself, in the settings under “Backup as a file”. You can also complain to a data protection authority, in Austria the <a href="https://www.dsb.gv.at/" rel="noopener noreferrer">Datenschutzbehörde</a> in Vienna, otherwise in the country where you live.</p>
+    <p>You don’t have to provide any data. Without an email address, however, there is no profile. Quitt does not make automated decisions about you.</p>
+
+    <p class="hint">Last updated: 24 December 2026. This is a translation. If the versions differ, the <a href="datenschutz.html" hreflang="de">German version</a> applies.</p>
+  </main>
+</body>
+</html>
