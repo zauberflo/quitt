@@ -1,8 +1,8 @@
 // Netz zuerst, Cache als Rückfall: online immer aktuell, offline trotzdem nutzbar.
-const CACHE = 'quitt-29';
-const SHELL = ['./', 'datenschutz.html', 'css/style.css', 'js/app.js', 'js/logic.js', 'js/store.js', 'js/icons.js', 'js/room.js', 'js/csv.js', 'js/push.js', 'js/push-config.js', 'js/lock.js', 'js/help.js', 'js/screen.js', 'js/sync.js', 'js/backup.js', 'js/account.js',
+const CACHE = 'quitt-30';
+const SHELL = ['./', 'datenschutz.html', 'privacy.html', 'css/style.css', 'js/app.js', 'js/logic.js', 'js/store.js', 'js/icons.js', 'js/room.js', 'js/csv.js', 'js/push.js', 'js/push-config.js', 'js/lock.js', 'js/help.js', 'js/help.en.js', 'js/i18n.js', 'js/en.js', 'js/screen.js', 'js/sync.js', 'js/backup.js', 'js/account.js',
   'js/firebase-config.js', 'js/vendor/firebase.js', 'js/vendor/uqr.js', 'js/vendor/jsqr.js',
-  'fonts/bricolage.woff2', 'fonts/instrument.woff2', 'icons/icon.svg', 'icons/icon-192.png', 'manifest.webmanifest'];
+  'fonts/bricolage.woff2', 'fonts/instrument.woff2', 'icons/icon.svg', 'icons/icon-192.png', 'manifest.webmanifest', 'manifest.en.webmanifest'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
@@ -14,9 +14,10 @@ self.addEventListener('activate', (e) => {
 });
 self.addEventListener('push', (e) => {
   let note = {};
+  const german = /^de/.test(self.navigator.language);
   try { note = e.data.json(); } catch { /* trotzdem etwas anzeigen, das verlangen die Browser */ }
   e.waitUntil(self.registration.showNotification(note.title || 'Quitt', {
-    body: note.body || 'Es gibt etwas Neues.', icon: 'icons/icon-192.png', lang: 'de', data: { gid: note.gid ?? '' },
+    body: note.body || (german ? 'Es gibt etwas Neues.' : 'There’s something new.'), icon: 'icons/icon-192.png', lang: note.lang || 'de', data: { gid: note.gid ?? '' },
   }));
 });
 self.addEventListener('notificationclick', (e) => {

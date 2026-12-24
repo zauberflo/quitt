@@ -2,6 +2,10 @@
 // „…“ steht für Beschriftungen in der App und wird fett, {name} zeigt ein Symbol.
 // `act` ist der Knopf unter den Schritten: Beschriftung und Aktion, oder `null` und der Reiter.
 // `group: true` heißt, dass es dafür eine Gruppe braucht.
+// Die englische Fassung steht in js/help.en.js.
+import { HELP_EN } from './help.en.js';
+import { lang } from './i18n.js';
+
 export const TOPICS = [
   { key: 'beitreten', icon: 'scan-qr-code', title: 'Ich habe einen Link oder QR-Code bekommen',
     steps: [
@@ -102,6 +106,12 @@ export const TOPICS = [
     ] },
 ];
 
+/** Die Themen in einer Sprache. Symbole und Aktionen sind überall gleich. */
+export const topics = (l = lang) => (l !== 'en' ? TOPICS : TOPICS.map((x) => {
+  const { act, ...text } = HELP_EN[x.key];
+  return { ...x, ...text, ...(x.act && { act: [act, ...x.act.slice(1)] }) };
+}));
+
 /** Zerlegt einen Text in Stücke: Klartext, Beschriftung oder Symbol. */
-export const pieces = (text) => text.split(/(„[^“]+“|\{[a-z0-9-]+\})/).filter(Boolean).map((s) =>
-  (s[0] === '„' ? { label: s } : s[0] === '{' ? { icon: s.slice(1, -1) } : { text: s }));
+export const pieces = (text) => text.split(/(„[^“]+“|“[^”]+”|\{[a-z0-9-]+\})/).filter(Boolean).map((s) =>
+  (s[0] === '„' || s[0] === '“' ? { label: s } : s[0] === '{' ? { icon: s.slice(1, -1) } : { text: s }));
