@@ -1,5 +1,5 @@
-// Rechnung lesen: Foto aufbereiten, Text erkennen, Betrag, Datum und Geschäft heraussuchen.
-// Alles läuft auf dem Gerät. `parseReceipt` kommt ohne Browser aus und wird in `npm test` geprüft.
+// Rechnung lesen: QR-Code suchen, Foto aufbereiten, Text erkennen, Betrag, Datum und Geschäft heraussuchen.
+// Alles läuft auf dem Gerät. `parseReceipt` und `parseCode` kommen ohne Browser aus und werden in `npm test` geprüft.
 import { CURRENCIES } from './logic.js';
 
 /* ---------- Text auswerten ---------- */
@@ -129,6 +129,33 @@ export function parseReceipt(text, { currency, today }) {
   return { amount: total?.amount ?? null, currency: total?.currency ?? currency, sure: !!total?.sure, date: findDate(lines, today, total?.currency), title: findTitle(lines) };
 }
 
+/* ---------- QR-Codes auswerten ---------- */
+
+const centsOf = (s) => (/^-?\d{1,9}([.,]\d{1,2})?$/.test(s ?? '') ? Math.round(Number(s.replace(',', '.')) * 100) : null);
+const addUp = (parts) => { const c = parts.map(centsOf); return c.length && !c.includes(null) ? c.reduce((a, b) => a + b, 0) : null; };
+const dayOf = (d) => (Number.isNaN(d.getTime()) ? null : `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`);
+
+/**
+ * Versteht die QR-Codes auf Kassenbons aus Österreich (RKSV) und Deutschland (KassenSichV)
+ * sowie Zahlungscodes (QR-Rechnung der Schweiz, EPC/„Girocode“). Alles andere, etwa Webadressen, ergibt null.
+ */
+export function parseCode(text) {
+  const found = (amount, currency, date = null, title = '') => (amount > 0 ? { amount, currency, date, title: title.trim().slice(0, 80) } : null);
+  // _R1-AT1_Kasse_Belegnummer_Zeit_fünf Beträge je Steuersatz_…
+  const at = text.match(/^_?R\d+-AT\d+_.*?_(\d{4}-\d\d-\d\d)T\d\d:\d\d:\d\d_((?:-?\d+,\d\d_){5})/);
+  if (at) return found(addUp(at[2].split('_').slice(0, 5)), 'EUR', at[1]);
+  // V0;Kasse;Kassenbeleg-V1;Beleg^fünf Beträge je Steuersatz^Zahlungen;Nummer;Zähler;Beginn;Ende;…
+  const de = text.split(';');
+  if (de[0] === 'V0' && de[2] === 'Kassenbeleg-V1') {
+    const [kind, sums = ''] = de[3].split('^');
+    return kind === 'Beleg' ? found(addUp(sums.split('_')), 'EUR', dayOf(new Date(de[7] || de[6]))) : null;
+  }
+  const lines = text.split(/\r?\n/);
+  if (lines[0] === 'SPC') return found(centsOf(lines[18]), lines[19], null, lines[5]);
+  if (lines[0] === 'BCD' && lines[3] === 'SCT') return found(centsOf(lines[7]?.replace(/^EUR/, '')), 'EUR', null, lines[5]);
+  return null;
+}
+
 /* ---------- Foto lesen ---------- */
 
 const MAX_SIDE = 2200;
@@ -208,26 +235,44 @@ export function evenOut(gray, w, h) {
   return out;
 }
 
-async function prepare(file) {
-  const img = await createImageBitmap(file);
+function pixelsOf(img, side, canvas = document.createElement('canvas'), ctx = canvas.getContext('2d', { willReadFrequently: true })) {
+  const scale = side / sideOf(img);
+  const w = canvas.width = Math.max(1, Math.round(img.width * scale)), h = canvas.height = Math.max(1, Math.round(img.height * scale));
+  ctx.fillStyle = '#fff'; // für Bilder mit durchsichtigem Grund
+  ctx.fillRect(0, 0, w, h);
+  ctx.drawImage(img, 0, 0, w, h);
+  return ctx.getImageData(0, 0, w, h);
+}
+
+/** Texte aller QR-Codes auf dem Bild. Klappt das nicht, geht es ohne sie weiter. */
+function readCodes(img, signal) {
+  return new Promise((resolve) => {
+    const worker = new Worker(new URL('./code-worker.js', import.meta.url));
+    const done = (texts) => { worker.terminate(); resolve(texts); };
+    const timer = setTimeout(done, 15000, []);
+    signal?.addEventListener('abort', () => { clearTimeout(timer); done([]); }, { once: true });
+    worker.onmessage = ({ data }) => { clearTimeout(timer); if (data.error) console.warn(data.error); done(data.texts ?? []); };
+    worker.onerror = (e) => { clearTimeout(timer); console.warn(e.message); done([]); };
+    const pixels = pixelsOf(img, Math.min(4000, sideOf(img))); // in voller Größe, die Codes sind fein
+    worker.postMessage(pixels, [pixels.data.buffer]);
+  });
+}
+
+const sideOf = (img) => Math.max(img.width, img.height);
+
+function prepare(img) {
   const canvas = document.createElement('canvas');
   const ctx = canvas.getContext('2d', { willReadFrequently: true });
   const grayAt = (side) => {
-    const scale = side / Math.max(img.width, img.height);
-    const w = canvas.width = Math.max(1, Math.round(img.width * scale)), h = canvas.height = Math.max(1, Math.round(img.height * scale));
-    ctx.fillStyle = '#fff'; // für Bilder mit durchsichtigem Grund
-    ctx.fillRect(0, 0, w, h);
-    ctx.drawImage(img, 0, 0, w, h);
-    const { data } = ctx.getImageData(0, 0, w, h);
+    const { data, width: w, height: h } = pixelsOf(img, side, canvas, ctx);
     const gray = new Uint8Array(w * h);
     for (let i = 0; i < gray.length; i++) gray[i] = (data[i * 4] * 77 + data[i * 4 + 1] * 150 + data[i * 4 + 2] * 29) >> 8;
     return { gray, w, h };
   };
-  const long = Math.max(img.width, img.height);
+  const long = sideOf(img);
   const small = grayAt(SMALL);
   const quad = findPaper(small.gray, small.w, small.h);
   let { gray, w, h } = grayAt(long > 3000 ? 3000 : long < 1000 ? long * 2 : long);
-  img.close();
   const far = ([x, y], [u, v]) => Math.hypot(x - u, y - v);
   const corners = quad?.map(([x, y]) => [(x + 0.5) * w / small.w, (y + 0.5) * h / small.h])
     ?? [[0, 0], [w, 0], [w, h], [0, h]];
@@ -243,10 +288,30 @@ async function prepare(file) {
   return canvas;
 }
 
-/** Liest ein Foto und wertet es mit `parse` aus. `signal` bricht ab, `progress` bekommt Werte von 0 bis 1. */
-export async function readPhoto(file, parse, { signal, progress } = {}) {
-  const canvas = await prepare(file).catch((e) => { throw Object.assign(new Error('Bild nicht lesbar', { cause: e }), { name: 'ImageError' }); });
-  signal?.throwIfAborted();
+/**
+ * Liest ein Foto. Ein QR-Code mit Betrag geht vor, der gedruckte Text ergänzt, was fehlt.
+ * `signal` bricht ab, `progress` bekommt Werte von 0 bis 1. `code` sagt, ob der Betrag aus einem QR-Code stammt.
+ */
+export async function readPhoto(file, options, { signal, progress } = {}) {
+  const img = await createImageBitmap(file).catch((e) => { throw Object.assign(new Error('Bild nicht lesbar', { cause: e }), { name: 'ImageError' }); });
+  try {
+    const code = (await readCodes(img, signal)).map((text) => parseCode(text)).find((c) => c?.amount);
+    signal?.throwIfAborted();
+    try {
+      const printed = await readText(prepare(img), (text) => { const r = parseReceipt(text, options); return code ? { ...r, sure: true } : r; }, { signal, progress });
+      if (!code) return printed;
+      const date = code.date && code.date <= options.today ? code.date : printed.date;
+      return { ...printed, amount: code.amount, currency: code.currency, date, title: code.title || printed.title, sure: true, code: true };
+    } catch (e) {
+      if (!code || signal?.aborted) throw e;
+      console.warn(e);
+      return { title: '', ...code, sure: true, code: true };
+    }
+  } finally { img.close(); }
+}
+
+/** Erkennt den gedruckten Text und wertet ihn mit `parse` aus. */
+async function readText(canvas, parse, { signal, progress }) {
   const { default: Tesseract } = await import('./vendor/tesseract/tesseract.esm.min.js');
   const at = (name) => new URL(`./vendor/tesseract/${name}`, import.meta.url).href;
   let failed;

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
-import { findPaper, parseReceipt, straighten } from '../js/receipt.js';
+import { findPaper, parseCode, parseReceipt, straighten } from '../js/receipt.js';
 
 const read = (text, currency = 'EUR') => parseReceipt(text, { currency, today: '2026-12-25' });
 const amount = (text, currency) => read(text, currency).amount;
@@ -72,11 +72,33 @@ test('Geschäft: Name statt Anschrift und Floskeln', () => {
   assert.equal(read('~ | .\n12 34\nTel. 0123 456').title, '');
 });
 
-test('Alle Dateien der Texterkennung liegen bei', () => {
+test('QR-Code: Kassenbon aus Österreich', () => {
+  const at = (sums) => `_R1-AT1_KASSE_01_84213_2026-12-22T17:42:10_${sums}_abc=_3FA2_def=_ghi==`;
+  assert.deepEqual(parseCode(at('8,99_10,06_0,00_0,00_0,00')), { amount: 1905, currency: 'EUR', date: '2026-12-22', title: '' });
+  assert.equal(parseCode(at('100,00_0,00_0,00_-20,50_0,00')).amount, 7950);
+  assert.equal(parseCode(at('-8,99_0,00_0,00_0,00_0,00')), null); // Storno
+});
+
+test('QR-Code: Kassenbon aus Deutschland', () => {
+  const de = (data) => `V0;955002-00;Kassenbeleg-V1;${data};18;112;2026-12-22T11:42:10.000Z;2026-12-22T11:43:10.000Z;ecdsa-plain-SHA256;unixTime;a;b`;
+  assert.deepEqual(parseCode(de('Beleg^8.99_10.06_0.00_0.00_0.00^5.00:Bar_14.05:Unbar')), { amount: 1905, currency: 'EUR', date: '2026-12-22', title: '' });
+  assert.equal(parseCode(de('AVBelegabbruch^0.00_0.00_0.00_0.00_0.00^')), null);
+});
+
+test('QR-Code: Rechnung zum Überweisen', () => {
+  const spc = (amount) => ['SPC', '0200', '1', 'CH6431961000004421557', 'S', 'Skischule Arlberg', 'Weg', '1', '8000', 'Seldwyla', 'CH', ...Array(7).fill(''), amount, 'CHF', 'S'].join('\r\n');
+  assert.deepEqual(parseCode(spc('150.00')), { amount: 15000, currency: 'CHF', date: null, title: 'Skischule Arlberg' });
+  assert.equal(parseCode(spc('')), null);
+  assert.deepEqual(parseCode('BCD\n002\n1\nSCT\n\nHüttenwirt\nAT61\nEUR84.5\n\n\nHütte'), { amount: 8450, currency: 'EUR', date: null, title: 'Hüttenwirt' });
+  assert.equal(parseCode('https://quitt.fglab.dev/#dabei=abc'), null);
+});
+
+test('Alle Dateien der Text- und Codeerkennung liegen bei', () => {
   const code = readFileSync(new URL('../js/receipt.js', import.meta.url), 'utf8');
   for (const f of ['tesseract.esm.min.js', 'worker.min.js', 'tesseract-core-simd-lstm.js']) {
     assert.ok(code.includes(f), f);
     assert.ok(existsSync(new URL(`../js/vendor/tesseract/${f}`, import.meta.url)), f);
   }
+  for (const f of ['reader.js', 'zxing_reader.wasm']) assert.ok(existsSync(new URL(`../js/vendor/zxing/${f}`, import.meta.url)), f);
   for (const f of ['tesseract-core-simd-lstm.wasm', 'deu.traineddata.gz']) assert.ok(existsSync(new URL(`../js/vendor/tesseract/${f}`, import.meta.url)), f);
 });

@@ -1,8 +1,8 @@
 // Netz zuerst, Cache als Rückfall: online immer aktuell, offline trotzdem nutzbar.
-const CACHE = 'quitt-31';
-// Die Texterkennung ist groß und ändert sich nie: erst beim ersten Scannen laden, dann behalten. Bei neuer Version hochzählen.
+const CACHE = 'quitt-32';
+// Text- und Codeerkennung sind groß und ändern sich nie: erst beim ersten Scannen laden, dann behalten. Bei neuer Version hochzählen.
 const READER = 'lesen-1';
-const SHELL = ['./', 'datenschutz.html', 'privacy.html', 'css/style.css', 'js/app.js', 'js/logic.js', 'js/store.js', 'js/icons.js', 'js/room.js', 'js/csv.js', 'js/push.js', 'js/push-config.js', 'js/lock.js', 'js/receipt.js', 'js/help.js', 'js/help.en.js', 'js/i18n.js', 'js/en.js', 'js/screen.js', 'js/sync.js', 'js/backup.js', 'js/account.js',
+const SHELL = ['./', 'datenschutz.html', 'privacy.html', 'css/style.css', 'js/app.js', 'js/logic.js', 'js/store.js', 'js/icons.js', 'js/room.js', 'js/csv.js', 'js/push.js', 'js/push-config.js', 'js/lock.js', 'js/receipt.js', 'js/code-worker.js', 'js/help.js', 'js/help.en.js', 'js/i18n.js', 'js/en.js', 'js/screen.js', 'js/sync.js', 'js/backup.js', 'js/account.js',
   'js/firebase-config.js', 'js/vendor/firebase.js', 'js/vendor/uqr.js', 'js/vendor/jsqr.js',
   'fonts/bricolage.woff2', 'fonts/instrument.woff2', 'icons/icon.svg', 'icons/icon-192.png', 'manifest.webmanifest', 'manifest.en.webmanifest'];
 
@@ -33,7 +33,7 @@ self.addEventListener('notificationclick', (e) => {
 });
 self.addEventListener('fetch', (e) => {
   if (e.request.method !== 'GET' || new URL(e.request.url).origin !== location.origin) return;
-  if (e.request.url.includes('/js/vendor/tesseract/')) {
+  if (/\/js\/vendor\/(tesseract|zxing)\//.test(e.request.url)) {
     e.respondWith((async () => {
       const cache = await caches.open(READER);
       const hit = await cache.match(e.request);

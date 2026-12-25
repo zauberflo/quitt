@@ -7,7 +7,7 @@ import * as account from './account.js';
 import { isSecret, newSecret, roomTag } from './room.js';
 import * as csv from './csv.js';
 import * as lock from './lock.js';
-import { parseReceipt, readPhoto } from './receipt.js';
+import { readPhoto } from './receipt.js';
 import { topics, pieces } from './help.js';
 import { LANGS, fill, lang, locale, setLang, t, textIn, tr } from './i18n.js';
 import { encode as encodeQr } from './vendor/uqr.js';
@@ -580,7 +580,7 @@ function setupReceipt(g, form, filled) {
     for (const b of buttons) b.disabled = true;
     note.textContent = t`Rechnung wird gelesen …`;
     try {
-      const r = await readPhoto(photo, (text) => parseReceipt(text, { currency: g.currency, today: today() }), {
+      const r = await readPhoto(photo, { currency: g.currency, today: today() }, {
         signal: stop.signal, progress: (p) => { if (!stop.signal.aborted) note.textContent = t`Rechnung wird gelesen … ${Math.round(p * 100)} %`; },
       });
       if (stop.signal.aborted || !form.isConnected) return;
@@ -592,7 +592,7 @@ function setupReceipt(g, form, filled) {
       put('date', r.date);
       note.textContent = foreign ? t`Die Rechnung lautet auf ${money(r.amount, r.currency)}. Rechne den Betrag in ${g.currency} um und trag ihn oben ein.`
         : !r.amount ? t`Kein Betrag gefunden. Fotografiere die Rechnung gerade, ganz und bei gutem Licht, oder tippe den Betrag ein.`
-          : r.sure ? t`Gelesen. Prüfe kurz, ob alles stimmt.` : t`Beim Betrag ist Quitt nicht sicher. Vergleiche ihn mit der Rechnung.`;
+          : r.code ? t`Betrag aus dem QR-Code übernommen. Prüfe kurz, ob alles stimmt.` : r.sure ? t`Gelesen. Prüfe kurz, ob alles stimmt.` : t`Beim Betrag ist Quitt nicht sicher. Vergleiche ihn mit der Rechnung.`;
       filled();
       form.scrollIntoView({ block: 'start' });
     } catch (err) {
