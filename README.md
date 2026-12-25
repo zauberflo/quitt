@@ -6,6 +6,7 @@ Gemeinsame Ausgaben fair teilen: für WG, Urlaub oder den Abend zu viert. Geht o
 
 - Gruppen mit eigener Farbe und Währung
 - Ausgaben gleichmäßig, nach Beträgen, Prozenten oder Anteilen aufteilen, immer auf den Cent genau
+- Rechnung fotografieren, Quitt trägt Betrag, Datum und Geschäft ein. Das Lesen läuft auf dem Gerät, das Foto wird nicht übertragen.
 - Salden und ein Vorschlag, wie ihr mit wenigen Überweisungen quitt seid
 - Kontodaten hinterlegen (IBAN, PayPal.Me, Hinweis), beim Begleichen zum Kopieren. In der App ändert jeder nur die eigenen; technisch verhindern lässt sich das ohne Anmeldung nicht.
 - Rückzahlungen eintragen, Buchungen ändern und löschen (mit Rückgängig)
@@ -112,6 +113,7 @@ npm test    # Tests der Rechenlogik (Node 22)
 | `datenschutz.html`, `privacy.html` | Datenschutzerklärung |
 | `js/push.js`, `worker/` | Benachrichtigungen |
 | `js/csv.js` | CSV-Import und -Export |
+| `js/receipt.js` | Rechnung scannen: Texterkennung und Auswertung |
 | `js/lock.js` | Optionale PIN |
 | `js/help.js`, `js/help.en.js` | Texte der Hilfe |
 | `js/i18n.js`, `js/en.js` | Sprachen, englische Texte |
@@ -120,5 +122,7 @@ npm test    # Tests der Rechenlogik (Node 22)
 | `firestore.rules` | Zugriffsregeln der Datenbank |
 
 `js/vendor/firebase.js` ist das Firebase-SDK 13.5.1 (nur App und Firestore), mit esbuild zu einer Datei gebündelt. `js/vendor/uqr.js` ist uqr 0.1.3 (MIT) und erzeugt den QR-Code auf dem Gerät, `js/vendor/jsqr.js` ist jsQR 1.4.0 (Apache-2.0) und liest ihn.
+
+`js/vendor/tesseract/` liest Rechnungen: tesseract.js 7.0.0, tesseract.js-core 7.0.0 (nur die LSTM-Fassung mit SIMD) und die deutschen Sprachdaten aus `@tesseract.js-data/deu` 1.0.0 (`4.0.0_best_int`), alles Apache-2.0. Rund 2,5 MB, geladen erst beim ersten Scannen. Bei einer neuen Version `READER` in `sw.js` hochzählen.
 
 Schriften: Bricolage Grotesque und Instrument Sans (OFL). Icons: Lucide (ISC). Lizenztexte liegen in `fonts/`, `icons/` und `js/vendor/`.

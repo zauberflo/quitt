@@ -7,6 +7,7 @@ import * as account from './account.js';
 import { isSecret, newSecret, roomTag } from './room.js';
 import * as csv from './csv.js';
 import * as lock from './lock.js';
+import { parseReceipt, readPhoto } from './receipt.js';
 import { topics, pieces } from './help.js';
 import { LANGS, fill, lang, locale, setLang, t, textIn, tr } from './i18n.js';
 import { encode as encodeQr } from './vendor/uqr.js';
@@ -61,6 +62,7 @@ function avatars(g, max = 5) {
   return html`<span class="avs">${ms.slice(0, shown).map((m) => avatar(g, m.id))}${ms.length > shown && html`<span class="more">+${ms.length - shown}</span>`}</span>`;
 }
 
+const onTouch = matchMedia('(pointer: coarse)').matches;
 const canScan = !!navigator.mediaDevices?.getUserMedia;
 const LOGO = new Safe('<svg class="logo" viewBox="6 4 50 52" aria-hidden="true"><path d="M30 35V16a19 19 0 1 0 19 19z" class="q1"/><path d="M35 30V13a17 17 0 0 1 17 17z" class="q2"/><path d="M29 12c-1-5-6-7-11-6 1 5 5 8 11 6z" class="q3"/></svg>');
 const WHOLE = new Safe('<svg class="whole" viewBox="0 0 120 120" aria-hidden="true"><circle cx="60" cy="68" r="42" class="q1"/><path d="M60 28c0-9 3-15 9-19" class="stem"/><path d="M58 22C52 8 38 4 24 9c5 14 19 20 34 13z" class="q3"/><path d="M46 70q14 15 28 0" class="smile"/><circle cx="46" cy="58" r="3"/><circle cx="74" cy="58" r="3"/></svg>');
@@ -443,6 +445,8 @@ function expenseSheet(g, entry) {
       <label class="amount"><span class="sr">${t`Betrag in ${g.currency}`}</span><input name="amount" inputmode="decimal" autocomplete="off" placeholder="${plain(0)}" value="${entry ? plain(entry.amount) : ''}"><span aria-hidden="true">${g.currency}</span></label>
       <label class="field"><span class="sr">${t`Wofür?`}</span><input name="title" maxlength="80" autocomplete="off" placeholder="${t`Wofür?`}" value="${entry?.title}"></label></div>
       <div id="pie"></div></div>
+    ${!entry && html`<div class="receipt"><div class="actions"><button type="button" class="btn" id="snap">${icon('camera')}${t`Rechnung scannen`}</button>${onTouch && html`<button type="button" class="btn" id="pick">${t`Foto wählen`}</button>`}</div>
+      <input type="file" accept="image/*" hidden><p class="hint" role="status"></p></div>`}
     <fieldset><legend>${t`Kategorie`}</legend><div class="chips scroll">${L.allCategories(g).filter((c) => !c.hidden || c.key === draft.category).map((c) => html`<label class="chip cat-chip"><input type="radio" name="category" value="${c.key}" ${c.key === draft.category && new Safe('checked')}>${icon(c.icon)}<span>${c.name}</span></label>`)}</div></fieldset>
     <fieldset><legend>${t`Bezahlt von`}</legend>${personChips(g, 'paidBy', payer, ids)}</fieldset>
     <fieldset><legend>${t`Aufteilen`}</legend><div class="seg">${L.MODES.map((m) => html`<label><input type="radio" name="mode" value="${m}" ${m === draft.mode && new Safe('checked')}><span>${modeLabel(m)}</span></label>`)}</div>
@@ -531,25 +535,73 @@ function expenseSheet(g, entry) {
     else draft.parts = base;
     drawRows();
   }
+  function suggest() {
+    if (catTouched) return;
+    form.category.value = L.guessFor(g, form.title.value);
+    // Der Vorschlag rückt nach vorn, statt die Reihe unter dem Finger wegzurollen.
+    for (const chip of $$('.cat-chip', form)) chip.classList.toggle('guess', $('input', chip).checked && form.category.value !== 'other');
+    $('.chips.scroll', form).scrollLeft = 0;
+  }
   form.addEventListener('input', (e) => {
     if (e.target.name === 'category') catTouched = true;
     if (e.target.name === 'mode') switchMode(e.target.value);
-    if (e.target.name === 'title' && !catTouched) {
-      form.category.value = L.guessFor(g, e.target.value);
-      // Der Vorschlag rückt nach vorn, statt die Reihe unter dem Finger wegzurollen.
-      for (const chip of $$('.cat-chip', form)) chip.classList.toggle('guess', $('input', chip).checked && form.category.value !== 'other');
-      $('.chips.scroll', form).scrollLeft = 0;
-    }
+    if (e.target.name === 'title') suggest();
     $('.error', form).textContent = '';
     refresh();
   });
   drawRows();
   refresh();
-  if (!entry) form.amount.focus();
+  if (!entry) {
+    form.amount.focus();
+    setupReceipt(g, form, () => { $('.error', form).textContent = ''; suggest(); refresh(); });
+  }
   if (!open) {
     for (const el of $$('.sheet-body input, .sheet-body button', form)) el.disabled = true;
     $('.actions', form).hidden = true;
   }
+}
+
+/** Füllt eine neue Ausgabe aus dem Foto einer Rechnung vor. Das Foto bleibt auf dem Gerät und wird nicht gespeichert. */
+function setupReceipt(g, form, filled) {
+  const file = $('.receipt input', form), note = $('.receipt .hint', form), buttons = $$('.receipt button', form);
+  const fields = ['amount', 'title', 'date'];
+  const last = {}; // was zuletzt aus einem Foto kam, darf das nächste Foto ersetzen
+  const open = (camera) => { file.toggleAttribute('capture', false); if (camera) file.setAttribute('capture', 'environment'); file.click(); };
+  $('#snap', form).onclick = () => open(onTouch);
+  if (onTouch) $('#pick', form).onclick = () => open(false);
+  file.onchange = async () => {
+    const [photo] = file.files;
+    file.value = '';
+    if (!photo) return;
+    document.activeElement?.blur(); // Tastatur weg, damit das Ergebnis zu sehen ist
+    const stop = new AbortController();
+    sheet.addEventListener('close', () => stop.abort(), { once: true });
+    const before = Object.fromEntries(fields.map((k) => [k, form[k].value]));
+    for (const b of buttons) b.disabled = true;
+    note.textContent = t`Rechnung wird gelesen …`;
+    try {
+      const r = await readPhoto(photo, (text) => parseReceipt(text, { currency: g.currency, today: today() }), {
+        signal: stop.signal, progress: (p) => { if (!stop.signal.aborted) note.textContent = t`Rechnung wird gelesen … ${Math.round(p * 100)} %`; },
+      });
+      if (stop.signal.aborted || !form.isConnected) return;
+      const foreign = r.amount && r.currency !== g.currency;
+      // Was jemand inzwischen selbst eingetippt hat, bleibt stehen.
+      const put = (k, v) => { if (v && form[k].value === before[k] && (k !== 'title' || !before[k] || before[k] === last[k])) { form[k].value = v; last[k] = v; } };
+      if (r.amount && !foreign) put('amount', plain(r.amount));
+      put('title', r.title);
+      put('date', r.date);
+      note.textContent = foreign ? t`Die Rechnung lautet auf ${money(r.amount, r.currency)}. Rechne den Betrag in ${g.currency} um und trag ihn oben ein.`
+        : !r.amount ? t`Kein Betrag gefunden. Fotografiere die Rechnung gerade, ganz und bei gutem Licht, oder tippe den Betrag ein.`
+          : r.sure ? t`Gelesen. Prüfe kurz, ob alles stimmt.` : t`Beim Betrag ist Quitt nicht sicher. Vergleiche ihn mit der Rechnung.`;
+      filled();
+      form.scrollIntoView({ block: 'start' });
+    } catch (err) {
+      if (stop.signal.aborted) return;
+      console.error(err);
+      note.textContent = err.name === 'ImageError' ? t`Dieses Bild lässt sich nicht öffnen. Nimm ein Foto oder einen Screenshot.`
+        : t`Das Lesen hat nicht geklappt. Beim ersten Mal braucht Quitt dafür Internet. Versuch es noch einmal oder tippe den Betrag ein.`;
+    } finally { for (const b of buttons) b.disabled = false; }
+  };
 }
 
 /* ---------- Rückzahlung ---------- */

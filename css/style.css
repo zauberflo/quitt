@@ -190,6 +190,7 @@ input::placeholder { color: var(--muted); opacity: .8; }
 .rest { text-align: right; font-weight: 600; font-size: .9rem; color: var(--minus); min-height: 1.4em; } .rest.ok { color: var(--plus); }
 .error { color: var(--minus); font-weight: 600; } .error:empty { display: none; }
 .actions { display: flex; gap: 10px; } .actions .btn { flex: 1; padding: 0 12px; } .actions .primary { flex: 1.6; } .actions .btn:has(input:focus-visible) { outline: 3px solid var(--p2); }
+.receipt .hint:not(:empty) { margin-top: 8px; } .keys .receipt .btn { min-height: 44px; }
 .swatches { display: flex; flex-wrap: wrap; gap: 12px; } .swatches label { position: relative; width: 46px; height: 46px; border-radius: 50%; background: var(--t); color: #14271C; display: grid; place-items: center; } .swatches .i { display: block; opacity: 0; stroke-width: 3; } .swatches :checked + span .i { opacity: 1; }
 .people { display: grid; gap: 8px; margin: 10px 0 12px; } .people li { display: flex; align-items: center; gap: 8px; } .me { display: flex; align-items: center; gap: 6px; min-height: 44px; font-size: .9rem; } .me input { width: 20px; height: 20px; accent-color: var(--plus); margin: 0; }
 
