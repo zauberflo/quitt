@@ -65,6 +65,7 @@ export const EN = {
   'Betrag in {0}': 'Amount in {0}', 'Wofür?': 'What for?', 'Kategorie': 'Category', 'Bezahlt von': 'Paid by', 'Aufteilen': 'Split',
   'Rechnung scannen': 'Scan receipt', 'Foto wählen': 'Choose photo',
   'Rechnung wird gelesen …': 'Reading receipt …', 'Rechnung wird gelesen … {0} %': 'Reading receipt … {0}%',
+  'Betrag aus dem QR-Code übernommen. Prüfe kurz, ob alles stimmt.': 'Amount taken from the QR code. Please check that everything is right.',
   'Gelesen. Prüfe kurz, ob alles stimmt.': 'Done. Please check that everything is right.',
   'Beim Betrag ist Quitt nicht sicher. Vergleiche ihn mit der Rechnung.': 'Quitt isn’t sure about the amount. Compare it with the receipt.',
   'Kein Betrag gefunden. Fotografiere die Rechnung gerade, ganz und bei gutem Licht, oder tippe den Betrag ein.': 'No amount found. Take a straight photo of the whole receipt in good light, or type in the amount.',

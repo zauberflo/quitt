@@ -38,7 +38,7 @@ export const TOPICS = [
     steps: [
       'Öffne die Gruppe und tippe unten rechts auf „Ausgabe“.',
       'Tippe den ganzen Betrag vom Kassenbon ein. Nicht selbst teilen, das macht Quitt.',
-      'Keine Lust zu tippen? Tippe auf „Rechnung scannen“ und fotografiere den Kassenbon. Quitt füllt aus, was es lesen kann. Prüfe es kurz.',
+      'Keine Lust zu tippen? Tippe auf „Rechnung scannen“ und fotografiere den Kassenbon. Ist ein QR-Code drauf, nimm ihn mit aufs Bild. Quitt füllt aus, was es lesen kann. Prüfe es kurz.',
       'Schreib bei „Wofür?“ dazu, was es war, zum Beispiel Pizza.',
       'Schau bei „Bezahlt von“ nach, ob dein Name markiert ist.',
       'War jemand nicht dabei? Nimm bei „Aufteilen“ das Häkchen bei dieser Person weg.',
