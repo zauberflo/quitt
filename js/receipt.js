@@ -101,32 +101,59 @@ const SHOPS = ['Billa', 'Hofer', 'Lidl', 'Interspar', 'Eurospar', 'Spar', 'MPrei
 const plain = (s) => s.toLowerCase().normalize('NFD').replace(/[^a-z0-9 ]/g, '');
 const NOT_NAME = /rechnung|kassen|beleg|\bbon\b|quittung|receipt|invoice|willkommen|welcome|dank|thank|\btel|fon\b|\bfax|\buid|\batu|\bust|steuer|www|http|@|\.(at|de|ch|com)\b|datum|\bdate|uhr\b|tisch|table|kunde|stra(ß|ss)e|str\.|\bgasse|\bplatz\b|\bweg \d|filiale|bedien|öffnungs|kopie|copy|\beur\b|artikel|menge/i;
 
-function findTitle(lines) {
-  const head = lines.slice(0, 8);
-  const inHead = plain(head.join(' ')).split(' ');
-  const known = SHOPS.find((s) => { const w = plain(s).split(' '); return inHead.some((_, i) => w.every((x, j) => inHead[i + j] === x)); });
-  if (known) return known;
-  for (const line of head) {
-    // Flecken am Rand landen mit großem Abstand in derselben Zeile.
-    const name = line.split(/\s{3,}/).sort((a, b) => b.length - a.length)[0].replace(/^[^\p{L}\d]+|[^\p{L}\d.!)]+$/gu, '').replace(/\s+/g, ' ').replace(/[,\s]+(gmbh|ag|kg|og|ohg|e\.?\s?u\.?|ltd|inc|co)\b.*$/i, '');
-    const letters = name.match(/\p{L}/gu)?.length ?? 0;
-    if (letters < 4 || !/\p{L}{3}/u.test(name) || letters < name.replace(/ /g, '').length * 0.75) continue;
-    if (NOT_NAME.test(line) || /\b\d{4,5}\s+\p{L}/u.test(line) || amountsIn(line).length) continue;
-    // „GASTHAUS ADLER“ liest sich in der Liste besser als „Gasthaus Adler“.
-    const nice = name === name.toUpperCase() ? name.toLowerCase().replace(/(^|[\s\-&/.(])(\p{L})/gu, (_, a, b) => a + b.toUpperCase()) : name;
-    return nice.slice(0, 80).trim();
+const LEGAL = /[,\s]+(gmbh|ges\.?\s?m\.?\s?b\.?\s?h|ag|kg|og|ohg|ug|e\.?\s?u|ltd|inc|co|s\.?r\.?l|sagl)\b.*$/i;
+// „GASTHAUS ADLER“ liest sich in der Liste besser als „Gasthaus Adler“.
+const nice = (name) => (name === name.toUpperCase() ? name.toLowerCase().replace(/(^|[\s\-&/.(])(\p{L})/gu, (_, a, b) => a + b.toUpperCase()) : name).slice(0, 80).trim();
+/** Buchstabensalat aus Logos und Flecken erkennen: Es braucht ein Wort mit Selbstlaut, und Buchstaben müssen überwiegen. */
+function readable(name) {
+  const letters = name.match(/\p{L}/gu)?.length ?? 0;
+  return letters >= 4 && letters >= name.replace(/ /g, '').length * 0.75
+    && (name.match(/\p{L}{4,}/gu) ?? []).some((w) => /[aeiouyäöü]/i.test(w) && !/(.)\1\1|[^aeiouyäöü]{6}/i.test(w));
+}
+const nameIn = (line) => {
+  // Flecken am Rand landen mit großem Abstand in derselben Zeile.
+  const name = line.split(/\s{3,}/).sort((a, b) => b.length - a.length)[0].replace(/^[^\p{L}\d]+|[^\p{L}\d.!)]+$/gu, '').replace(/\s+/g, ' ').replace(LEGAL, '');
+  return readable(name) && !NOT_NAME.test(line) && !/\b\d{4,5}\s+\p{L}/u.test(line) && !amountsIn(line).length ? nice(name) : '';
+};
+const knownIn = (lines) => {
+  const words = plain(lines.join(' ')).split(/ +/);
+  return SHOPS.find((s) => { const w = plain(s).split(' '); return words.some((_, i) => w.every((x, j) => words[i + j] === x)); });
+};
+
+/** Was gekauft wurde: höchstens zwei Artikel, in der Reihenfolge der Rechnung. */
+function findItems(lines) {
+  const end = lines.findIndex((l) => TOTAL.some(([score, re]) => score > 2 && re.test(l.toLowerCase())));
+  const names = [];
+  for (const line of lines.slice(0, end < 0 ? lines.length : end)) {
+    const low = line.toLowerCase();
+    if (!amountsIn(line).length || NOT_TOTAL.test(low) || TAX.test(low) || TOTAL.some(([, re]) => re.test(low))) continue;
+    const name = line.replace(/\s+[€\d][\d.,' €x*]*\s*(eur|chf)?\s*[a-z]?\s*$/i, '').replace(/^\s*\d+([.,]\d+)?\s*(x|stk\.?|×)?\s+/i, '').replace(/^[^\p{L}]+/u, '').replace(/\s+/g, ' ').trim();
+    if ((name.match(/\p{L}/gu)?.length ?? 0) >= 3 && /[aeiouyäöü]/i.test(name)) names.push(nice(name));
   }
-  return '';
+  return [...new Set(names)].slice(0, 2).join(', ').slice(0, 80);
+}
+
+/** Wer die Rechnung ausgestellt hat, sonst die ersten Artikel. */
+function findTitle(lines, all) {
+  const priced = lines.findIndex((l) => amountsIn(l).length);
+  const head = lines.slice(0, Math.min(10, priced < 0 ? 10 : priced));
+  const web = lines.join('\n').match(/(?:www\.|@)([a-z0-9][a-z0-9-]{2,40})\.(?:at|de|ch|com|net|eu|li|it|shop)\b/i)?.[1];
+  return knownIn(all.slice(0, 8)) || head.map(nameIn).find(Boolean)
+    || knownIn(all.filter((l) => !amountsIn(l).length))
+    || nameIn(lines.find((l) => LEGAL.test(l) && nameIn(l)) ?? '')
+    || (web && !/^(gmail|gmx|outlook|hotmail|icloud|aon|web)$/i.test(web) ? nice(web.replace(/-/g, ' ').toUpperCase()) : '')
+    || findItems(lines);
 }
 
 /**
  * Sucht in den erkannten Zeilen, was für eine Ausgabe gebraucht wird.
  * `sure` ist falsch, wenn der Betrag nur geraten ist. Was fehlt, ist null oder leer.
+ * `clear` enthält die Zeilen ohne groben Unsinn, daraus kommt der Name.
  */
-export function parseReceipt(text, { currency, today }) {
-  const lines = text.split('\n').map((l) => l.trim()).filter(Boolean);
-  const total = findAmount(lines, currency);
-  return { amount: total?.amount ?? null, currency: total?.currency ?? currency, sure: !!total?.sure, date: findDate(lines, today, total?.currency), title: findTitle(lines) };
+export function parseReceipt(text, { currency, today, clear = text }) {
+  const linesOf = (x) => x.split('\n').map((l) => l.trim()).filter(Boolean);
+  const lines = linesOf(text), total = findAmount(lines, currency);
+  return { amount: total?.amount ?? null, currency: total?.currency ?? currency, sure: !!total?.sure, date: findDate(lines, today, total?.currency), title: findTitle(linesOf(clear), lines) };
 }
 
 /* ---------- QR-Codes auswerten ---------- */
@@ -157,8 +184,6 @@ export function parseCode(text) {
 }
 
 /* ---------- Foto lesen ---------- */
-
-const MAX_SIDE = 2200;
 
 const SMALL = 300; // so groß ist das Bild für die Suche nach dem Papier
 
@@ -212,6 +237,7 @@ export function straighten(gray, gw, gh, quad, w, h) {
     for (let i = 0; i < w; i++) {
       const u = i / w, v = j / h, z = g * u + k * v + 1;
       const x = Math.max(0, Math.min(gw - 1.001, (a * u + b * v + x0) / z)), y = Math.max(0, Math.min(gh - 1.001, (d * u + e * v + y0) / z));
+      if (Math.abs((a * u + b * v + x0) / z - x) > 2 || Math.abs((d * u + e * v + y0) / z - y) > 2) { out[j * w + i] = 255; continue; } // außerhalb des Fotos
       const xi = x | 0, yi = y | 0, fx = x - xi, fy = y - yi, p = yi * gw + xi;
       out[j * w + i] = (gray[p] * (1 - fx) + gray[p + 1] * fx) * (1 - fy) + (gray[p + gw] * (1 - fx) + gray[p + gw + 1] * fx) * fy;
     }
@@ -223,7 +249,7 @@ export function straighten(gray, gw, gh, quad, w, h) {
 export function evenOut(gray, w, h) {
   const W = w + 1, sums = new Float64Array(W * (h + 1)), out = new Uint8Array(w * h);
   for (let y = 0; y < h; y++) for (let x = 0, row = 0; x < w; x++) { row += gray[y * w + x]; sums[(y + 1) * W + x + 1] = sums[y * W + x + 1] + row; }
-  const r = Math.max(12, Math.round(Math.max(w, h) / 50));
+  const r = Math.max(12, Math.round(Math.min(w, h) / 25));
   for (let y = 0; y < h; y++) {
     const y0 = Math.max(0, y - r), y1 = Math.min(h, y + r + 1);
     for (let x = 0; x < w; x++) {
@@ -244,14 +270,14 @@ function pixelsOf(img, side, canvas = document.createElement('canvas'), ctx = ca
   return ctx.getImageData(0, 0, w, h);
 }
 
-/** Texte aller QR-Codes auf dem Bild. Klappt das nicht, geht es ohne sie weiter. */
+/** Alle QR-Codes auf dem Bild mit Text und Leserichtung. Klappt das nicht, geht es ohne sie weiter. */
 function readCodes(img, signal) {
   return new Promise((resolve) => {
     const worker = new Worker(new URL('./code-worker.js', import.meta.url));
-    const done = (texts) => { worker.terminate(); resolve(texts); };
+    const done = (codes) => { worker.terminate(); resolve(codes); };
     const timer = setTimeout(done, 15000, []);
     signal?.addEventListener('abort', () => { clearTimeout(timer); done([]); }, { once: true });
-    worker.onmessage = ({ data }) => { clearTimeout(timer); if (data.error) console.warn(data.error); done(data.texts ?? []); };
+    worker.onmessage = ({ data }) => { clearTimeout(timer); if (data.error) console.warn(data.error); done(data.codes ?? []); };
     worker.onerror = (e) => { clearTimeout(timer); console.warn(e.message); done([]); };
     const pixels = pixelsOf(img, Math.min(4000, sideOf(img))); // in voller Größe, die Codes sind fein
     worker.postMessage(pixels, [pixels.data.buffer]);
@@ -260,6 +286,22 @@ function readCodes(img, signal) {
 
 const sideOf = (img) => Math.max(img.width, img.height);
 
+/** Viereck um das ganze Foto, das so liegt wie die Richtung `dir` der Schrift. */
+function turned(w, h, [dx, dy]) {
+  const n = Math.hypot(dx, dy), c = dx / n, s = dy / n;
+  const all = [[0, 0], [w, 0], [w, h], [0, h]].map(([x, y]) => [x * c + y * s, y * c - x * s]);
+  const xs = all.map((p) => p[0]), ys = all.map((p) => p[1]);
+  const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+  return [[x0, y0], [x1, y0], [x1, y1], [x0, y1]].map(([u, v]) => [u * c - v * s, u * s + v * c]);
+}
+/** Dreht die Reihenfolge der Ecken so, dass die obere Kante möglichst in Richtung `dir` läuft. */
+export function upright(quad, [dx, dy]) {
+  const along = (k) => { const [x, y] = quad[k], [u, v] = quad[(k + 1) % 4]; return ((u - x) * dx + (v - y) * dy) / Math.hypot(u - x, v - y); };
+  const k = [0, 1, 2, 3].reduce((m, i) => (along(i) > along(m) ? i : m));
+  return [...quad.slice(k), ...quad.slice(0, k)];
+}
+
+/** Liefert eine Funktion, die den Zettel für eine Schriftrichtung zum Lesen aufbereitet. */
 function prepare(img) {
   const canvas = document.createElement('canvas');
   const ctx = canvas.getContext('2d', { willReadFrequently: true });
@@ -269,36 +311,37 @@ function prepare(img) {
     for (let i = 0; i < gray.length; i++) gray[i] = (data[i * 4] * 77 + data[i * 4 + 1] * 150 + data[i * 4 + 2] * 29) >> 8;
     return { gray, w, h };
   };
-  const long = sideOf(img);
   const small = grayAt(SMALL);
   const quad = findPaper(small.gray, small.w, small.h);
-  let { gray, w, h } = grayAt(long > 3000 ? 3000 : long < 1000 ? long * 2 : long);
+  const { gray, w, h } = grayAt(Math.min(4000, sideOf(img)));
   const far = ([x, y], [u, v]) => Math.hypot(x - u, y - v);
-  const corners = quad?.map(([x, y]) => [(x + 0.5) * w / small.w, (y + 0.5) * h / small.h])
-    ?? [[0, 0], [w, 0], [w, h], [0, h]];
-  const wide = Math.max(far(corners[0], corners[1]), far(corners[3], corners[2])), high = Math.max(far(corners[0], corners[3]), far(corners[1], corners[2]));
-  const scale = Math.min(1, MAX_SIDE / Math.max(wide, high));
-  const W = Math.round(wide * scale), H = Math.round(high * scale);
-  if (quad || scale < 1) { gray = straighten(gray, w, h, corners, W, H); w = W; h = H; }
-  gray = evenOut(gray, w, h);
-  canvas.width = w; canvas.height = h;
-  const pixels = ctx.createImageData(w, h);
-  for (let i = 0; i < gray.length; i++) { pixels.data[i * 4] = pixels.data[i * 4 + 1] = pixels.data[i * 4 + 2] = gray[i]; pixels.data[i * 4 + 3] = 255; }
-  ctx.putImageData(pixels, 0, 0);
-  return canvas;
+  return (dir) => {
+    const corners = quad ? upright(quad.map(([x, y]) => [(x + 0.5) * w / small.w, (y + 0.5) * h / small.h]), dir) : turned(w, h, dir);
+    const wide = Math.max(far(corners[0], corners[1]), far(corners[3], corners[2])), high = Math.max(far(corners[0], corners[3]), far(corners[1], corners[2]));
+    // Kassenbons sind schmal, eine ganze Seite braucht mehr Punkte in der Breite.
+    const scale = Math.min((high > wide * 1.7 ? 1300 : 2000) / wide, 5000 / high, Math.max(wide, high) < 1500 ? 2 : 1);
+    const W = Math.round(wide * scale), H = Math.round(high * scale);
+    const even = evenOut(straighten(gray, w, h, corners, W, H), W, H);
+    canvas.width = W; canvas.height = H;
+    const pixels = ctx.createImageData(W, H);
+    for (let i = 0; i < even.length; i++) { pixels.data[i * 4] = pixels.data[i * 4 + 1] = pixels.data[i * 4 + 2] = even[i]; pixels.data[i * 4 + 3] = 255; }
+    ctx.putImageData(pixels, 0, 0);
+    return canvas;
+  };
 }
 
 /**
  * Liest ein Foto. Ein QR-Code mit Betrag geht vor, der gedruckte Text ergänzt, was fehlt.
- * `signal` bricht ab, `progress` bekommt Werte von 0 bis 1. `code` sagt, ob der Betrag aus einem QR-Code stammt.
+ * `signal` bricht ab, `progress` bekommt Werte von 0 bis 1 oder null für einen weiteren Versuch. `code` sagt, ob der Betrag aus einem QR-Code stammt.
  */
 export async function readPhoto(file, options, { signal, progress } = {}) {
   const img = await createImageBitmap(file).catch((e) => { throw Object.assign(new Error('Bild nicht lesbar', { cause: e }), { name: 'ImageError' }); });
   try {
-    const code = (await readCodes(img, signal)).map((text) => parseCode(text)).find((c) => c?.amount);
+    const codes = await readCodes(img, signal);
     signal?.throwIfAborted();
+    const code = codes.map(({ text }) => parseCode(text)).find((c) => c?.amount);
     try {
-      const printed = await readText(prepare(img), (text) => { const r = parseReceipt(text, options); return code ? { ...r, sure: true } : r; }, { signal, progress });
+      const printed = await readText(prepare(img), codes[0]?.dir, options, { signal, progress, hasAmount: !!code });
       if (!code) return printed;
       const date = code.date && code.date <= options.today ? code.date : printed.date;
       return { ...printed, amount: code.amount, currency: code.currency, date, title: code.title || printed.title, sure: true, code: true };
@@ -310,34 +353,49 @@ export async function readPhoto(file, options, { signal, progress } = {}) {
   } finally { img.close(); }
 }
 
-/** Erkennt den gedruckten Text und wertet ihn mit `parse` aus. */
-async function readText(canvas, parse, { signal, progress }) {
+/**
+ * Erkennt den gedruckten Text. Ein QR-Code verrät mit `dir`, wie herum die Rechnung liegt.
+ * Ohne ihn wird sie gedreht, wenn sich aufrecht nichts lesen lässt.
+ */
+async function readText(imageFor, dir, options, { signal, progress, hasAmount }) {
   const { default: Tesseract } = await import('./vendor/tesseract/tesseract.esm.min.js');
   const at = (name) => new URL(`./vendor/tesseract/${name}`, import.meta.url).href;
-  let failed;
+  let failed, canvas, active = true;
   const broken = new Promise((_, reject) => { failed = reject; });
   broken.catch(() => {});
   signal?.addEventListener('abort', () => failed(signal.reason), { once: true });
   const starting = Tesseract.createWorker('deu', 1, {
     workerPath: at('worker.min.js'), corePath: at('tesseract-core-simd-lstm.js'), langPath: at('').replace(/\/$/, ''),
     workerBlobURL: false, cacheMethod: 'none', // den Cache übernimmt sw.js
-    logger: (m) => { if (m.status === 'recognizing text') progress?.(m.progress); },
+    logger: (m) => { if (active && m.status === 'recognizing text') progress?.(m.progress); },
     errorHandler: (e) => failed(e instanceof Error ? e : new Error(String(e))),
   });
   try {
     const worker = await Promise.race([starting, broken]);
-    // Erst als Spalte mit verschieden großer Schrift. Dabei gehen manchmal die Beträge am rechten Rand verloren,
-    // dann noch einmal als ein Block.
-    let best;
-    for (const mode of ['4', '6']) {
+    // Erst als Spalte mit verschieden großer Schrift ('4'). Dabei gehen manchmal die Beträge am rechten Rand verloren, dann als ein Block ('6').
+    const tries = dir ? [[dir, '4'], [dir, '6']] : [[[1, 0], '4'], [[0, 1], '4'], [[0, -1], '4'], [[-1, 0], '4']];
+    const until = Date.now() + 20000; // weitere Versuche dürfen nicht ewig dauern
+    let best, shown;
+    for (let i = 0; i < tries.length; i++) {
+      const [way, mode] = tries[i];
+      if (shown !== way) { canvas = imageFor(way); shown = way; }
       await worker.setParameters({ tessedit_pageseg_mode: mode, preserve_interword_spaces: '1' });
-      const late = best && new Promise((done) => { setTimeout(done, 15000); }); // der zweite Versuch darf nicht ewig dauern
-      const read = await Promise.race([worker.recognize(canvas, { rotateAuto: true }), broken, ...(late ? [late] : [])]);
+      active = i === 0;
+      if (i) progress?.(null); // noch ein Versuch, ohne Prozentangabe
+      const late = best && new Promise((done) => { setTimeout(done, Math.max(0, until - Date.now())); });
+      const read = await Promise.race([worker.recognize(canvas, { rotateAuto: true }, { text: true, blocks: true }), broken, ...(late ? [late] : [])]);
       if (!read) break;
-      const result = parse(read.data.text);
-      if (!best) best = result;
-      else if (result.sure || !best.amount) best = { ...result, title: best.title || result.title, date: best.date ?? result.date };
-      if (best.sure || !/\p{L}{3}/u.test(read.data.text)) break;
+      const lines = (read.data.blocks ?? []).flatMap((b) => b.paragraphs.flatMap((p) => p.lines));
+      // Fette Überschriften gelten als unsicher, auch wenn sie stimmen. Deshalb nur groben Unsinn weglassen.
+      const clear = lines.filter((l) => l.confidence >= 25).map((l) => l.text).join('\n');
+      const words = lines.filter((l) => l.confidence >= 60).map((l) => l.text).join(' ').match(/\p{L}{4,}/gu)?.length ?? 0;
+      const r = parseReceipt(read.data.text, { ...options, clear });
+      if (!dir && words < 5 && !r.sure) r.title = ''; // vermutlich verkehrt herum gelesen
+      if (!best) best = r;
+      else best = { ...(r.sure || (r.amount && !best.amount) ? r : best), title: best.title || r.title, date: best.date ?? r.date };
+      if ((best.sure || hasAmount) && best.title) break;
+      // Steht die Schrift richtig herum, bringt Drehen nichts mehr.
+      if (!dir && mode === '4' && words >= 5) tries.splice(i + 1, tries.length, [way, '6']);
     }
     return best;
   } finally {

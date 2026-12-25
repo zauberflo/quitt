@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
-import { findPaper, parseCode, parseReceipt, straighten } from '../js/receipt.js';
+import { findPaper, parseCode, parseReceipt, straighten, upright } from '../js/receipt.js';
 
 const read = (text, currency = 'EUR') => parseReceipt(text, { currency, today: '2026-12-25' });
 const amount = (text, currency) => read(text, currency).amount;
@@ -91,6 +91,27 @@ test('QR-Code: Rechnung zum Überweisen', () => {
   assert.equal(parseCode(spc('')), null);
   assert.deepEqual(parseCode('BCD\n002\n1\nSCT\n\nHüttenwirt\nAT61\nEUR84.5\n\n\nHütte'), { amount: 8450, currency: 'EUR', date: null, title: 'Hüttenwirt' });
   assert.equal(parseCode('https://quitt.fglab.dev/#dabei=abc'), null);
+});
+
+test('Aussteller steht nur unten oder gar nicht', () => {
+  const title = (s) => read(s).title;
+  assert.equal(title('Hauptstraße 5\nMilch 1,49\nSUMME 1,49\nMetzgerei Hagen GmbH'), 'Metzgerei Hagen');
+  assert.equal(title('Milch 1,49\nSUMME 1,49\nwww.metzgerei-hagen.at'), 'Metzgerei Hagen');
+  assert.equal(title('Milch 1,49\nSUMME 1,49\nIhr SPAR Team'), 'Spar');
+  assert.equal(title('2 x Wiener Schnitzel 37,80 €\n1 Bier 5,20 A\nKaffee 3,00\nGesamt 46,00\nVisa 46,00'), 'Wiener Schnitzel, Bier');
+  assert.equal(title('Llllllllililxlilitiiti\nZZ 9Z0Z TZZ\nSUMME 5,00'), '');
+});
+
+test('Undeutliche Zeilen liefern keinen Namen', () => {
+  assert.equal(parseReceipt('Holunder Wixat\nGasthaus Adler\nSumme 5,00', { currency: 'EUR', today: '2026-12-25', clear: 'Gasthaus Adler\nSumme 5,00' }).title, 'Gasthaus Adler');
+});
+
+test('Ecken folgen der Leserichtung des QR-Codes', () => {
+  const quad = [[0, 0], [100, 5], [98, 200], [2, 198]];
+  assert.deepEqual(upright(quad, [1, 0.1]), quad);
+  assert.deepEqual(upright(quad, [0, 1])[0], quad[1]);
+  assert.deepEqual(upright(quad, [-1, 0])[0], quad[2]);
+  assert.deepEqual(upright(quad, [0, -1])[0], quad[3]);
 });
 
 test('Alle Dateien der Text- und Codeerkennung liegen bei', () => {
