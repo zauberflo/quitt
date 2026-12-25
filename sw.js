@@ -1,5 +1,5 @@
 // Netz zuerst, Cache als Rückfall: online immer aktuell, offline trotzdem nutzbar.
-const CACHE = 'quitt-32';
+const CACHE = 'quitt-33';
 // Text- und Codeerkennung sind groß und ändern sich nie: erst beim ersten Scannen laden, dann behalten. Bei neuer Version hochzählen.
 const READER = 'lesen-1';
 const SHELL = ['./', 'datenschutz.html', 'privacy.html', 'css/style.css', 'js/app.js', 'js/logic.js', 'js/store.js', 'js/icons.js', 'js/room.js', 'js/csv.js', 'js/push.js', 'js/push-config.js', 'js/lock.js', 'js/receipt.js', 'js/code-worker.js', 'js/help.js', 'js/help.en.js', 'js/i18n.js', 'js/en.js', 'js/screen.js', 'js/sync.js', 'js/backup.js', 'js/account.js',

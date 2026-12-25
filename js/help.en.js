@@ -32,7 +32,7 @@ export const HELP_EN = {
     steps: [
       'Open the group and tap “Expense” at the bottom right.',
       'Type in the full amount from the receipt. Don’t split it yourself, Quitt does that.',
-      'Don’t feel like typing? Tap “Scan receipt” and take a photo of the receipt. If it has a QR code, include it in the photo. Quitt fills in what it can read. Give it a quick check.',
+      'Don’t feel like typing? Tap “Scan receipt” and take a photo of the receipt. Get the whole receipt in the picture, including the QR code. Quitt fills in what it can read. Give it a quick check.',
       'Under “What for?” write what it was, for example pizza.',
       'Check under “Paid by” that your name is selected.',
       'Was someone not there? Remove the tick next to that person under “Split”.',
