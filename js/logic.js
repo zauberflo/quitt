@@ -372,9 +372,9 @@ export async function unpack(bytes) {
 /* ---------- Kategorie erraten ---------- */
 
 const HINTS = {
-  groceries: /rewe|edeka|aldi|lidl|penny|netto|migros|coop|billa|spar\b|supermarkt|einkauf|wocheneinkauf|\bdm\b|rossmann|\bgrocer|supermarket|\btesco|sainsbury|walmart|\bweekly shop/,
-  food: /pizza|essen|restaurant|caf[eé]|kaffee|bar\b|bier|wein|lunch|dinner|abendessen|frühstück|mittag|sushi|döner|burger|\beis\b|brunch|coffee|\bbeer|\bwine|\bdrinks?\b|\bfood\b|\bmeal|breakfast|\bsnack/,
-  transport: /taxi|uber|tank|benzin|\bbahn|zug\b|bus\b|ticket|parken|maut|mietwagen|fähre|\btrain\b|\bfuel\b|\bpetrol\b|parking|\brental car|\bcar rental|\bcar hire|\bferry\b|\btolls?\b|\btram\b|\bmetro\b/,
+  groceries: /rewe|edeka|aldi|lidl|penny|netto|migros|coop|billa|spar\b|hofer|mpreis|sutterlüty|kaufland|bipa|supermarkt|einkauf|wocheneinkauf|\bdm\b|rossmann|\bgrocer|supermarket|\btesco|sainsbury|walmart|\bweekly shop/,
+  food: /pizz|essen|restaurant|gasthaus|gasthof|wirtshaus|bäckerei|mcdonald|starbucks|caf[eé]|kaffee|bar\b|bier|wein|lunch|dinner|abendessen|frühstück|mittag|sushi|döner|burger|\beis\b|brunch|coffee|\bbeer|\bwine|\bdrinks?\b|\bfood\b|\bmeal|breakfast|\bsnack/,
+  transport: /taxi|uber|tank|\bshell\b|\bomv\b|\baral\b|\besso\b|benzin|\bbahn|zug\b|bus\b|ticket|parken|maut|mietwagen|fähre|\btrain\b|\bfuel\b|\bpetrol\b|parking|\brental car|\bcar rental|\bcar hire|\bferry\b|\btolls?\b|\btram\b|\bmetro\b/,
   stay: /hotel|airbnb|hostel|unterkunft|ferienwohnung|camping|accommodation|\bapartment|holiday (flat|home)/,
   travel: /flug|flüge|reise|urlaub|\bflights?\b|\btrip\b|\btravel/,
   home: /miete|möbel|ikea|putz|wohnung|\brent\b|furniture|\bcleaning/,

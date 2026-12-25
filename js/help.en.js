@@ -32,11 +32,13 @@ export const HELP_EN = {
     steps: [
       'Open the group and tap “Expense” at the bottom right.',
       'Type in the full amount from the receipt. Don’t split it yourself, Quitt does that.',
+      'Don’t feel like typing? Tap “Scan receipt” and take a photo of the receipt. Quitt fills in what it can read. Give it a quick check.',
       'Under “What for?” write what it was, for example pizza.',
       'Check under “Paid by” that your name is selected.',
       'Was someone not there? Remove the tick next to that person under “Split”.',
       'Tap “Save”.',
     ],
+    note: 'The photo stays on your phone and isn’t saved.',
     act: 'Add an expense now' },
   zahlen: { title: 'I want to pay what I owe',
     steps: [
