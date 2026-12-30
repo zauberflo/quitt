@@ -136,6 +136,8 @@ export function parsePaypal(input) {
 }
 export const accountOf = (g, member) => (g.extras ?? []).find((x) => x.type === 'account' && x.id === `acc${member}` && !x.deleted) ?? null;
 
+/** Steht bei Geräten, auf denen niemand mit „Ich“ markiert ist. Sie bekommen jede Nachricht. */
+export const NOBODY = 'niemand';
 /**
  * Geräte, die eine Nachricht bekommen. `room` hängt am Einladungslink: Nach
  * „Zugang erneuern“ zählen nur Geräte, die den neuen Link geöffnet haben.

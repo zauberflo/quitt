@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { encrypt } from '../js/push.js';
+import { encrypt, enqueue, flush } from '../js/push.js';
 import worker from '../worker/push-worker.js';
-import { pushTargets, sanitizeGroup } from '../js/logic.js';
+import { NOBODY, pushTargets, sanitizeGroup } from '../js/logic.js';
 
 const unb64 = (s) => new Uint8Array(Buffer.from(s, 'base64url'));
 const b64 = (b) => Buffer.from(b).toString('base64url');
@@ -56,4 +56,26 @@ test('Empfänger: nicht ich, nicht abgemeldet, nur mit aktuellem Link', () => {
     p(1), p(2, { member: 'bene' }), p(3, { deleted: true }), p(4, { room: 'b'.repeat(16) }), p(5), p(6, { endpoint: 'https://evil.example/' })] });
   assert.equal(g.extras.length, 5);
   assert.deepEqual(pushTargets(g, 'a'.repeat(16), { device: '5555555555', me: 'bene' }).map((x) => x.id), ['push1111111111']);
+});
+
+test('Empfänger: ein Gerät ohne „Ich“ bekommt auch Einträge der ersten Person', () => {
+  const g = sanitizeGroup({ id: 'grp1', members: [{ id: 'anna', name: 'A' }], entries: [
+    { id: 'push1111111111', type: 'push', member: NOBODY, endpoint: 'https://web.push.apple.com/x', p256dh: PUB, auth: 'BTBZMqHH6r4Tts7J_aSIgg', room: 'a'.repeat(16), updatedAt: 1 }] });
+  assert.equal(pushTargets(g, 'a'.repeat(16), { device: '5555555555', me: 'anna' }).length, 1);
+});
+
+test('Ausgang: was während des Versands dazukommt, geht gleich mit', async (t) => {
+  const box = new Map(), before = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+  Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: { getItem: (k) => box.get(k) ?? null, setItem: (k, v) => box.set(k, v) } });
+  t.after(() => { if (before) Object.defineProperty(globalThis, 'localStorage', before); else delete globalThis.localStorage; });
+  const sent = [];
+  const handle = async ({ entry }) => {
+    sent.push(entry);
+    if (entry === 'eins') { enqueue({ gid: 'grp1', entry: 'zwei' }); await flush(handle); }
+    return true;
+  };
+  enqueue({ gid: 'grp1', entry: 'eins' });
+  await flush(handle);
+  assert.deepEqual(sent, ['eins', 'zwei']);
+  assert.equal(box.get('quitt.outbox'), '[]');
 });
