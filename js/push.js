@@ -73,7 +73,8 @@ export async function send(targets) {
   const messages = await Promise.all(targets.map(async ({ to, payload }) => ({ endpoint: to.endpoint, body: b64(await encrypt(JSON.stringify(payload), to)) })));
   const gone = [];
   for (let i = 0; i < messages.length; i += 40) {
-    const res = await fetch(pushUrl, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ messages: messages.slice(i, i + 40) }) });
+    const res = await fetch(pushUrl, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ messages: messages.slice(i, i + 40) }),
+      signal: AbortSignal.timeout?.(15000) }); // sonst blockiert eine hängende Anfrage alle weiteren
     if (!res.ok) throw new Error(`Worker antwortet mit ${res.status}`);
     (await res.json()).status.forEach((s, n) => {
       if (s === 404 || s === 410) gone.push(targets[i + n].to);
@@ -90,16 +91,20 @@ const readBox = () => { try { return JSON.parse(localStorage.getItem(OUTBOX)) ??
 const writeBox = (list) => { try { localStorage.setItem(OUTBOX, JSON.stringify(list)); } catch { /* dann eben ohne Nachricht */ } };
 export const enqueue = (note) => { if (enabled) writeBox([...readBox(), { ...note, at: Date.now() }]); };
 
-let running = false;
+let running = false, again = false;
 /** `handle(note)`: true = erledigt, false = später noch einmal. */
 export async function flush(handle) {
-  if (!enabled || running) return;
+  if (!enabled) return;
+  if (running) { again = true; return; } // inzwischen kam etwas dazu
   running = true;
   try {
-    for (const note of readBox()) {
-      let done = Date.now() - note.at > KEEP;
-      if (!done) try { done = await handle(note); } catch (e) { console.warn(e); }
-      if (done) writeBox(readBox().filter((n) => JSON.stringify(n) !== JSON.stringify(note)));
-    }
+    do {
+      again = false;
+      for (const note of readBox()) {
+        let done = Date.now() - note.at > KEEP;
+        if (!done) try { done = await handle(note); } catch (e) { console.warn(e); }
+        if (done) writeBox(readBox().filter((n) => JSON.stringify(n) !== JSON.stringify(note)));
+      }
+    } while (again);
   } finally { running = false; }
 }

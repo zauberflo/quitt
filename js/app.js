@@ -731,6 +731,7 @@ function groupSheet(g) {
     if (kept.some((p) => p.id === me)) state.me[group.id] = me; else delete state.me[group.id];
     state.groups[group.id] = group;
     commit();
+    quietly(refreshPush(group.id)); // „Ich“ entscheidet, wessen Einträge gemeldet werden
     if (!g) location.hash = `#/g/${group.id}`;
   });
   const ul = $('.people', form);
@@ -995,6 +996,7 @@ function adopt(g, secret) {
     if (secret) state.cloud[g.id] = secret;
     location.hash = `#/g/${g.id}`;
     commit();
+    quietly(refreshPush(g.id));
   };
   if (known && state.me[g.id]) { finish(); toast(t`„${g.name}“ ist auf dem neuesten Stand`); return; }
   openSheet(g.name, html`<p>${t`${L.membersOf(g).length} Personen, ${L.liveEntries(g).length === 1 ? t`1 Buchung` : t`${L.liveEntries(g).length} Buchungen`}. Wer davon bist du?`}</p>
@@ -1339,7 +1341,7 @@ async function refreshPush(gid, turnOn = false) {
   if (!push.enabled || !push.supported() || !g || !secret || Notification.permission !== 'granted') return;
   const old = myPush(g);
   if (!old && !turnOn) return;
-  const rec = { id: `push${push.deviceId()}`, type: 'push', member: state.me[gid] ?? g.members[0].id, ...await push.subscribe(), room: await roomTag(secret), ...(lang !== 'de' && { lang }) };
+  const rec = { id: `push${push.deviceId()}`, type: 'push', member: state.me[gid] ?? L.NOBODY, ...await push.subscribe(), room: await roomTag(secret), ...(lang !== 'de' && { lang }) };
   if (old && old.lang === rec.lang && Object.keys(rec).every((k) => old[k] === rec[k])) return;
   upsert(g.extras, rec);
   commit();
@@ -1829,7 +1831,7 @@ function start() {
   backup.sync(true);
   quietly(checkWait());
   addEventListener('online', () => { backup.sync(true); quietly(checkWait()); });
-  document.addEventListener('visibilitychange', () => { if (document.hidden) backup.flush(); else if (!locked) { backup.sync(true); quietly(checkWait()); } });
+  document.addEventListener('visibilitychange', () => { if (document.hidden) backup.flush(); else if (!locked) { notifyOthers(); backup.sync(true); quietly(checkWait()); } });
   navigator.storage?.persist?.();
 }
 setupScreen();
